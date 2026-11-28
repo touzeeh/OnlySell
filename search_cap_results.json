@@ -1,0 +1,62 @@
+{
+  "data": "dev.jsonl",
+  "requests": 300,
+  "results": [
+    {
+      "max_searches": 1,
+      "requests": 300,
+      "accuracy": 1.0,
+      "wrong_commits": 0,
+      "requests_with_wrong_commit": 0,
+      "early_words": 0.0,
+      "early_share": 0.0,
+      "oracle_share": 0.162917457245496,
+      "searches": 1.0,
+      "wasted": 0.0,
+      "score": 40.0,
+      "mean_ms_per_word": 0.5470771507131065
+    },
+    {
+      "max_searches": 2,
+      "requests": 300,
+      "accuracy": 1.0,
+      "wrong_commits": 0,
+      "requests_with_wrong_commit": 0,
+      "early_words": 0.5266666666666666,
+      "early_share": 0.037051701418237964,
+      "oracle_share": 0.162917457245496,
+      "searches": 1.0,
+      "wasted": 0.0,
+      "score": 42.223102085094276,
+      "mean_ms_per_word": 0.4833412841807859
+    },
+    {
+      "max_searches": 3,
+      "requests": 300,
+      "accuracy": 1.0,
+      "wrong_commits": 0,
+      "requests_with_wrong_commit": 0,
+      "early_words": 0.5266666666666666,
+      "early_share": 0.037051701418237964,
+      "oracle_share": 0.162917457245496,
+      "searches": 1.0,
+      "wasted": 0.0,
+      "score": 42.223102085094276,
+      "mean_ms_per_word": 0.4460800350906337
+    },
+    {
+      "max_searches": 5,
+      "requests": 300,
+      "accuracy": 1.0,
+      "wrong_commits": 0,
+      "requests_with_wrong_commit": 0,
+      "early_words": 0.5266666666666666,
+      "early_share": 0.037051701418237964,
+      "oracle_share": 0.162917457245496,
+      "searches": 1.0,
+      "wasted": 0.0,
+      "score": 42.223102085094276,
+      "mean_ms_per_word": 0.43972896915203913
+    }
+  ]
+}

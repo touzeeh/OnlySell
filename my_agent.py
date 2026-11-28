@@ -1,9 +1,11 @@
 from __future__ import annotations
 
 import re
-from pathlib import Path
 
 from search import FILTER_FIELDS, load_catalogue
+from src.catalogue_index import CatalogueIndex
+from src.claude_fallback import ClaudeFallback
+from src.decision_engine import CommitPolicy, is_dangling
 
 
 FILTER_KEYS = (*FILTER_FIELDS, "max_price")
@@ -107,6 +109,11 @@ NUMBER_WORDS = {
     "saat": 7, "aath": 8, "nau": 9, "das": 10, "gyarah": 11, "barah": 12,
     "pandrah": 15, "satrah": 17, "bees": 20, "pachis": 25, "pachchis": 25,
 }
+LOW_BUDGET_RE = re.compile(r"\b(?:sasta|sasti|cheap(?:er)?|affordable|budget[- ]friendly)\b", re.IGNORECASE)
+BUDGET_CUE_RE = re.compile(
+    r"(?:\b(?:under|below|less|within|upto|up\s+to|budget|max|maximum|rupees?|rs\.?)\b|₹|\bke\s+andar\b|\bse\s+kam\b)",
+    re.IGNORECASE,
+)
 
 
 def _phrase_pattern(phrase: str) -> re.Pattern[str]:
@@ -348,7 +355,12 @@ class Agent:
     def __init__(self, tools):
         self.tools = tools
         self.catalogue = load_catalogue()
+        self.catalogue_index = CatalogueIndex(self.catalogue)
+        self.commit_policy = CommitPolicy.from_environment()
+        self.claude_fallback = ClaudeFallback()
         self.brands = {row["brand"] for row in self.catalogue if row.get("brand")}
+        self.categories = {row["category"] for row in self.catalogue if row.get("category")}
+        self.colours = {row["colour"] for row in self.catalogue if row.get("colour")}
         self.allowed_sizes = {row["size"] for row in self.catalogue if row.get("size")}
         self.category_aliases = {
             alias: category
@@ -357,10 +369,15 @@ class Agent:
         }
         self.brand_aliases = {brand: brand for brand in self.brands}
         self.colour_aliases = dict(COLOR_ALIASES)
-        self.colour_aliases.update({colour.lower(): colour.lower() for colour in {row["colour"] for row in self.catalogue if row.get("colour")}})
+        self.colour_aliases.update({colour.lower(): colour.lower() for colour in self.colours})
+        self.brand_by_lower = {brand.casefold(): brand for brand in self.brands}
+        self.category_by_lower = {category.casefold(): category for category in self.categories}
+        self.colour_by_lower = {colour.casefold(): colour for colour in self.colours}
+        self.size_by_lower = {str(size).casefold(): size for size in self.allowed_sizes}
 
     def start(self, request_id):
         self.request_id = request_id
+        self.claude_fallback.start_request()
         self.words: list[str] = []
         self.filters = {key: None for key in FILTER_KEYS}
         self.filter_ends: dict[str, int | None] = {key: None for key in FILTER_KEYS}
@@ -368,10 +385,11 @@ class Agent:
         self.last_filter_change_word = 0
         self.early_attempted = False
         self.last_early_attempt_signature: tuple | None = None
-        self.pending_correction_at: int | None = None
-        self.pending_late_at: int | None = None
-        self.cached_signature: tuple | None = None
-        self.cached_hits: list[dict] = []
+        self.early_search_count = 0
+        self.searches_used = 0
+        self.search_cache: dict[tuple, list[dict]] = {}
+        self.committed_product_id: str | None = None
+        self.commit_word_index: int | None = None
         self.last_confidence = 0.0
 
     def _parse(self) -> tuple[dict, dict, str, int | None]:
@@ -381,6 +399,10 @@ class Agent:
         brand, brand_end = _last_mention(text, self.brand_aliases)
         size, size_end = _size_value(text, self.allowed_sizes)
         max_price, budget_end = _budget_value(text)
+        if max_price is None and category and LOW_BUDGET_RE.search(text):
+            max_price = self.catalogue_index.category_price_quantile(category, 0.25)
+            cue = list(LOW_BUDGET_RE.finditer(text))
+            budget_end = cue[-1].end() if cue else None
 
         values = {
             "category": category,
@@ -418,6 +440,98 @@ class Agent:
         markers = [position for position in (correction, late) if position is not None]
         return values, ends, query, max(markers) if markers else None
 
+    def _fallback_vocabularies(self) -> dict[str, list[str]]:
+        return {
+            "category": sorted(self.categories, key=str.casefold),
+            "colour": sorted(self.colours, key=str.casefold),
+            "size": sorted(map(str, self.allowed_sizes), key=str.casefold),
+            "brand": sorted(self.brands, key=str.casefold),
+        }
+
+    def _normalise_fallback_value(self, field: str, value):
+        if value is None:
+            return None
+        if field == "max_price":
+            return int(value) if type(value) is int and value > 0 else None
+        text = str(value).strip()
+        if not text:
+            return None
+        folded = text.casefold()
+        if field == "category":
+            return self.category_by_lower.get(folded) or self.category_aliases.get(folded)
+        if field == "colour":
+            value = self.colour_aliases.get(folded, folded)
+            return self.colour_by_lower.get(str(value).casefold())
+        if field == "size":
+            return self.size_by_lower.get(folded)
+        if field == "brand":
+            return self.brand_by_lower.get(folded)
+        return None
+
+    def _has_unparsed_attribute(self, text: str, values: dict) -> bool:
+        if values.get("max_price") is None and BUDGET_CUE_RE.search(text):
+            return True
+        if values.get("colour") is None and re.search(r"\bcolou?r\b", text, re.IGNORECASE):
+            return True
+        if values.get("size") is None and re.search(r"\b(?:size|uk|waist|number)\b", text, re.IGNORECASE):
+            return True
+        if values.get("brand") is None and re.search(r"\bbrand\b", text, re.IGNORECASE):
+            return True
+        return False
+
+    @staticmethod
+    def _has_explicit_budget_amount(text: str) -> bool:
+        number_words = (
+            "zero|one|two|three|four|five|six|seven|eight|nine|ten|eleven|twelve|"
+            "thirteen|fourteen|fifteen|sixteen|seventeen|eighteen|nineteen|twenty|"
+            "thirty|forty|fifty|sixty|seventy|eighty|ninety|ek|do|teen|char|chaar|"
+            "paanch|chhe|saat|aath|nau|das|gyarah|barah|pandrah|satrah|bees|"
+            "pachis|pachchis|saadhe|dhai|hundred|thousand|hazaar|hazar|lakh|sau"
+        )
+        amount = re.compile(rf"(?:\d|\b(?:{number_words})\b)", re.IGNORECASE)
+        for cue in BUDGET_CUE_RE.finditer(text):
+            nearby = text[max(0, cue.start() - 36):min(len(text), cue.end() + 48)]
+            if amount.search(nearby):
+                return True
+        return False
+
+    def _apply_claude_fallback(
+        self, values: dict, ends: dict, marker_at: int | None, *, at_finish: bool = False
+    ):
+        text = " ".join(self.words)
+        if not self.words:
+            return values, ends
+        if len(self.words) < self.commit_policy.min_words:
+            return values, ends
+        if not at_finish and (
+            is_dangling(self.words[-1])
+            or len(self.words) - self.last_filter_change_word < self.commit_policy.min_stability_words
+        ):
+            return values, ends
+        correction_resolved = marker_at is not None and any(
+            end is not None and end > marker_at for end in ends.values()
+        )
+        unresolved_cue = self._has_unparsed_attribute(text, values)
+        if self.claude_fallback.calls_this_request >= self.claude_fallback.max_calls_per_request:
+            return values, ends
+        if self.claude_fallback.should_call(
+            text,
+            correction_resolved=correction_resolved,
+            unresolved_cue=unresolved_cue,
+        ):
+            response = self.claude_fallback.resolve(text, self._fallback_vocabularies())
+            if not response:
+                return values, ends
+            corrected = set(response.get("corrected_fields") or ())
+            for field in FILTER_KEYS:
+                candidate = self._normalise_fallback_value(field, response.get(field))
+                if field == "max_price" and values.get(field) is None and not self._has_explicit_budget_amount(text):
+                    continue
+                if candidate is not None and (values.get(field) is None or field in corrected):
+                    values[field] = candidate
+                    ends[field] = len(text)
+        return values, ends
+
     def _active_filters(self, values: dict) -> dict:
         return {key: value for key, value in values.items() if value is not None}
 
@@ -425,43 +539,66 @@ class Agent:
         return tuple((key, filters.get(key)) for key in FILTER_KEYS)
 
     def _search(self, query: str, filters: dict, k: int = 10) -> list[dict]:
+        if self.searches_used >= self.commit_policy.max_searches:
+            return []
+        self.searches_used += 1
         return self.tools.search(query=query, filters=filters, k=k)
 
     def _try_early_commit(self, values: dict, ends: dict, query: str, marker_at: int | None):
-        if self.early_attempted:
-            return None
-        if any(values.get(key) is None for key in FILTER_KEYS):
+        early_search_budget = max(0, self.commit_policy.max_searches - 1)
+        if self.early_attempted or self.early_search_count >= early_search_budget:
             return None
         word_count = len(self.words)
-        if word_count - self.last_filter_change_word < 2:
-            return None
-        if marker_at is not None:
-            # A correction or a late-constraint lead-in is not resolved until a filter value follows it.
-            if not any(end is not None and end > marker_at for end in ends.values()):
-                return None
-        if word_count < 9:
+        active = self._active_filters(values)
+        stable_words = word_count - self.last_filter_change_word
+        candidate_count = self.catalogue_index.count(active, stop_after=1)
+        correction_open = marker_at is not None and not any(
+            end is not None and end > marker_at for end in ends.values()
+        )
+        if not self.commit_policy.should_commit(
+            candidate_count=candidate_count,
+            slot_count=len(active),
+            stable_words=stable_words,
+            word_count=word_count,
+            last_word=self.words[-1],
+            correction_open=correction_open,
+        ):
             return None
 
-        active = self._active_filters(values)
         signature = self._stable_signature(values)
         if signature == self.last_early_attempt_signature:
             return None
         self.last_early_attempt_signature = signature
-        hits = self._search(query, active, k=2)
-        self.cached_signature = signature
-        self.cached_hits = hits
-        if len(hits) == 1:
+        hits = self.search_cache.get(signature)
+        if hits is None:
+            hits = self._search(query, active, k=2)
+            self.search_cache[signature] = hits
+            self.early_search_count += 1
+        indexed_id = self.catalogue_index.unique_product_id(active)
+        if len(hits) == 1 and indexed_id == hits[0]["product_id"]:
             self.early_attempted = True
-            return {"commit": hits[0]["product_id"]}
+            self.committed_product_id = indexed_id
+            self.commit_word_index = word_count
+            return {"commit": indexed_id}
         return None
 
     def observe(self, word):
         self.words.append(str(word))
         values, ends, query, marker_at = self._parse()
+        values, ends = self._apply_claude_fallback(values, ends, marker_at)
+        query_parts = [" ".join(self.words)]
+        query_parts.extend(str(value) for value in values.values() if value is not None)
+        query = " ".join(query_parts)
         signature = self._stable_signature(values)
         if signature != self.last_filter_signature:
             self.last_filter_signature = signature
             self.last_filter_change_word = len(self.words)
+            if self.committed_product_id:
+                product = self.catalogue_index.product(self.committed_product_id)
+                if not self._matches_filters(product, self._active_filters(values)):
+                    self.committed_product_id = None
+                    self.commit_word_index = None
+                    self.early_attempted = False
         self.filters = values
         self.filter_ends = ends
         self.last_confidence = sum(v is not None for v in values.values()) / len(FILTER_KEYS)
@@ -472,13 +609,33 @@ class Agent:
             output.update(early)
         return output
 
+    @staticmethod
+    def _matches_filters(product: dict | None, filters: dict) -> bool:
+        if product is None:
+            return False
+        for field in FILTER_FIELDS:
+            wanted = filters.get(field)
+            if wanted not in (None, "") and str(product.get(field, "")).casefold() != str(wanted).casefold():
+                return False
+        if filters.get("max_price") is not None and int(product.get("price", 0)) > int(filters["max_price"]):
+            return False
+        if filters.get("min_price") is not None and int(product.get("price", 0)) < int(filters["min_price"]):
+            return False
+        return True
+
     def _final_search(self, values: dict, query: str) -> list[dict]:
         signature = self._stable_signature(values)
-        if signature == self.cached_signature and len(self.cached_hits) == 1:
-            return self.cached_hits
-
         active = self._active_filters(values)
+        cached = self.search_cache.get(signature)
+        if cached is not None:
+            return cached
+        if self.catalogue_index.count(active, stop_after=1) == 1:
+            for previous_hits in self.search_cache.values():
+                if len(previous_hits) == 1 and self._matches_filters(previous_hits[0], active):
+                    return previous_hits
+
         hits = self._search(query, active, k=20)
+        self.search_cache[signature] = hits
         if hits:
             return hits
 
@@ -486,14 +643,32 @@ class Agent:
         for field in ("size", "max_price", "brand", "colour", "category"):
             if field not in active:
                 continue
+            if self.searches_used >= self.commit_policy.max_searches:
+                break
             relaxed = dict(active)
             relaxed.pop(field, None)
-            hits = self._search(query, relaxed, k=20)
+            relaxed_signature = self._stable_signature(relaxed)
+            hits = self.search_cache.get(relaxed_signature)
+            if hits is None:
+                hits = self._search(query, relaxed, k=20)
+                self.search_cache[relaxed_signature] = hits
             if hits:
                 return hits
-        return self._search(query, {}, k=20)
+        empty_signature = self._stable_signature({})
+        hits = self.search_cache.get(empty_signature)
+        if hits is None:
+            hits = self._search(query, {}, k=20)
+            self.search_cache[empty_signature] = hits
+        return hits
 
     def finish(self):
         values, _, query, _ = self._parse()
+        text = " ".join(self.words)
+        values, _ = self._apply_claude_fallback(
+            values, {key: None for key in FILTER_KEYS}, None, at_finish=True
+        )
+        query_parts = [text]
+        query_parts.extend(str(value) for value in values.values() if value is not None)
+        query = " ".join(query_parts)
         hits = self._final_search(values, query)
         return hits[0]["product_id"] if hits else None

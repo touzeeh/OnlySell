@@ -32,11 +32,11 @@ Let a benchmark reviewer understand the shopping agent by watching one request t
 |---|---:|
 | Requests | 300 |
 | Final accuracy | 100.0% (300 / 300) |
-| AgentX evaluator score | 41.1 / 100 |
+| AgentX evaluator score | 42.2 / 100 |
 | Supplied baseline score | 20.0 / 100 |
 | Wrong product commits | 0 |
 | Catalogue searches per request | 1.00 |
-| Mean earliness | 0.30 words (1.9% of request; dev-set oracle 16.3%) |
+| Mean earliness | 0.53 words (3.7% of request; dev-set oracle 16.3%) |
+| Local parser latency | 0.54 ms/word mean; 0.91 ms p95 |
 
-The evaluator assigns 40% to the correct final product and up to 60% to a correct early commitment. Wrong commitments and extra searches reduce the score. These results are from the public development set; hidden-set results are separate.
-
+The evaluator assigns 40% to the correct final product and up to 60% to a correct early commitment. Wrong commitments and extra searches reduce the score. Claude is disabled for the recorded run. These results are from the public development set; hidden-set results are separate.
