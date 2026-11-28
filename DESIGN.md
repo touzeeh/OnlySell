@@ -1,48 +1,42 @@
-# Interface direction
+# Ahead interface direction
 
-## Product
+## Product goal
 
-Ahead helps a benchmark reviewer see a shopping agent turn an incomplete request into a catalogue match as the request arrives.
+Let a benchmark reviewer understand the shopping agent by watching one request travel through three observable stages: words arrive, shopping details become explicit, and a catalogue product is selected.
 
-## Character
+## Design direction
 
-Exact, tactile, quietly curious.
-
-## World
-
-A clothing catalogue annotated on warm fitting-room paper, with deep ink for the item and a restrained coral mark for the live commitment.
-
-## Moments
-
-- The last word received is highlighted in the request stream.
-- A drawn catalogue item carries the result, because the source dataset has no product photography.
-
-## Signature
-
-A thin coral route connects the example request to its selected catalogue item.
+- Character: precise, tactile, quietly curious.
+- Visual reference: the single-frame live signal composition in [Agent Wave](https://motionsites.ai/?prompt=agent-wave), adapted to the actual request → constraints → product flow.
+- Canvas: warm paper for the reading surface; deep blue-green for the live transcript and benchmark evidence; vermilion marks action and product fit.
+- Typography: Georgia for editorial/product titles; system sans for controls and reading; monospace only for stage numbers and IDs.
+- The live transcript is the visual anchor. The product result appears once, beside the details that justify it.
+- Product drawings are intentionally category illustrations because the source catalogue has no photography.
+- Benchmark figures state the public development results and keep hidden-set performance separate.
 
 ## Interface rules
 
-- Keep the request, extracted details, and selected item visible in that order.
-- Show the number of details identified, not a confidence probability.
-- Explain the selection with attributes checked against the product record.
-- Give the local demo a short path to the public development-set evidence.
-- Keep the hidden evaluation set clearly separate from the recorded development result.
-- Use warm paper, ink-blue text, hairline dividers, and coral only for an active word or action.
-- Use Georgia for large editorial text and the system sans-serif stack for controls and body copy.
-- Use 4 px spacing increments, 8 px control corners, and 14 px panel corners.
-- Keep controls at least 44 px tall, visible focus, a single-column mobile flow, and reduced-motion support.
+- Preserve the sequence: request, five identified fields, product match.
+- Keep the example editable and support arbitrary user-written requests.
+- Show identified fields as a count, never a probability or confidence claim.
+- Explain the recommendation from attributes checked against the selected product record.
+- Keep scoring facts and the baseline visible with a short explanation of the scoring mix.
+- Do not add decorative cards, fake activity, fabricated testimonials, or a repeated static product example.
+- Use a 4 px spacing rhythm, restrained borders, 8 px control corners, and a 14 px workbench corner.
+- Controls stay at least 44 px tall, focus is visible, mobile uses the same reading order, and motion respects reduced-motion preferences.
+- The site runs locally with Python's standard library; the browser interface uses plain HTML, CSS, and JavaScript.
 
-## Benchmark figures shown
+## Verified public development results
 
-| Measure | Development result |
+| Measure | Result |
 |---|---:|
 | Requests | 300 |
 | Final accuracy | 100.0% (300 / 300) |
-| Evaluator score | 41.1 / 100 |
+| AgentX evaluator score | 41.1 / 100 |
 | Supplied baseline score | 20.0 / 100 |
-| Wrong commits | 0 |
-| Searches per request | 1.00 |
-| Mean earliness | 0.30 words (1.9% of request; oracle 16.3%) |
+| Wrong product commits | 0 |
+| Catalogue searches per request | 1.00 |
+| Mean earliness | 0.30 words (1.9% of request; dev-set oracle 16.3%) |
 
-The score gives 40% to a correct final pick and up to 60% to a correct early pick, then subtracts for wrong commitments and extra searches. The hidden evaluation set is separate.
+The evaluator assigns 40% to the correct final product and up to 60% to a correct early commitment. Wrong commitments and extra searches reduce the score. These results are from the public development set; hidden-set results are separate.
+

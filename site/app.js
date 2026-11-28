@@ -34,6 +34,7 @@ const state = {
   filters: {},
   previousFilters: {},
   earlyProductId: null,
+  earlyCommitWord: null,
   isStreaming: false,
   isStarting: false,
   paused: false,
@@ -49,6 +50,7 @@ const resetButton = document.querySelector("#reset-button");
 const speedSelect = document.querySelector("#speed-select");
 const streamTape = document.querySelector("#stream-tape");
 const streamLabel = document.querySelector("#stream-label");
+const streamLive = document.querySelector(".stream-live");
 const streamCounter = document.querySelector("#stream-counter");
 const wordCounter = document.querySelector("#word-counter");
 const streamProgress = document.querySelector("#stream-progress");
@@ -267,7 +269,7 @@ function renderProduct(data, filters) {
     ? "A later preference changed the match"
     : isFinal
       ? "This is the final catalogue pick"
-      : `Committed after ${data.word_count} words`;
+        : `Committed at word ${state.earlyCommitWord ?? data.word_count}`;
 
   const palette = artPalettes[String(product.colour || "").toLowerCase()] || ["#e8e5dc", "#54616a"];
   const safeTitle = escapeHTML(product.title);
@@ -302,7 +304,11 @@ function renderSnapshot(data) {
     state.filters = data.filters;
     renderFilters(data.filters, data.confidence);
   }
-  if (data.commit_id && !state.earlyProductId) state.earlyProductId = data.commit_id;
+  if (data.commit_id && !state.earlyProductId) {
+    state.earlyProductId = data.commit_id;
+    const commitEvent = (data.events || []).find((event) => event.product_id === data.commit_id);
+    state.earlyCommitWord = commitEvent?.word ?? data.word_count;
+  }
   if (data.finished) state.finished = true;
   renderProduct(data, state.filters);
 }
@@ -340,6 +346,7 @@ function resetDemo(keepInput = true) {
   state.filters = {};
   state.previousFilters = {};
   state.earlyProductId = null;
+  state.earlyCommitWord = null;
   state.isStreaming = false;
   state.isStarting = false;
   state.paused = false;
@@ -349,6 +356,7 @@ function resetDemo(keepInput = true) {
   renderFilters({}, 0);
   renderProduct({ product: null }, {});
   streamLabel.textContent = "Ready to listen";
+  streamLive.classList.remove("is-active", "is-done");
   setMessage("Ready. Start the stream to watch the request arrive.");
   updateRunButton();
   requestInput.disabled = false;
@@ -384,12 +392,15 @@ async function startStream() {
     state.isStarting = false;
     state.isStreaming = true;
     streamLabel.textContent = "Listening to the request";
+    streamLive.classList.add("is-active");
+    streamLive.classList.remove("is-done");
     setMessage("The agent is receiving one word at a time.");
     updateRunButton();
     await streamWords(state.generation);
   } catch (error) {
     state.isStarting = false;
     state.isStreaming = false;
+    streamLive.classList.remove("is-active");
     requestInput.disabled = false;
     sampleButton.disabled = false;
     updateRunButton();
@@ -402,6 +413,7 @@ async function streamWords(generation) {
     if (state.paused) {
       state.isStreaming = false;
       streamLabel.textContent = "Stream paused";
+      streamLive.classList.remove("is-active");
       setMessage(`${state.index} words heard. Continue when you are ready.`);
       updateRunButton();
       return;
@@ -424,6 +436,7 @@ async function streamWords(generation) {
     } catch (error) {
       if (generation !== state.generation) return;
       state.isStreaming = false;
+      streamLive.classList.remove("is-active");
       requestInput.disabled = false;
       sampleButton.disabled = false;
       updateRunButton();
@@ -436,6 +449,7 @@ async function streamWords(generation) {
   if (state.paused) {
     state.isStreaming = false;
     streamLabel.textContent = "Stream paused";
+    streamLive.classList.remove("is-active");
     setMessage(`${state.index} words heard. Continue when you are ready.`);
     updateRunButton();
     return;
@@ -447,6 +461,8 @@ async function streamWords(generation) {
     state.isStreaming = false;
     state.finished = true;
     streamLabel.textContent = "Request complete";
+    streamLive.classList.remove("is-active");
+    streamLive.classList.add("is-done");
     renderTape();
     renderSnapshot(result);
     requestInput.disabled = false;
@@ -457,6 +473,7 @@ async function streamWords(generation) {
   } catch (error) {
     if (generation !== state.generation) return;
     state.isStreaming = false;
+    streamLive.classList.remove("is-active");
     requestInput.disabled = false;
     sampleButton.disabled = false;
     updateRunButton();
@@ -476,6 +493,7 @@ runButton.addEventListener("click", () => {
     state.isStreaming = true;
     updateRunButton();
     streamLabel.textContent = "Listening to the request";
+    streamLive.classList.add("is-active");
     streamWords(state.generation);
     return;
   }
@@ -503,3 +521,4 @@ requestInput.addEventListener("input", () => {
 });
 
 resetDemo(true);
+
