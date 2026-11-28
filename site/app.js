@@ -221,7 +221,7 @@ function explanation(product, filters, finalMatch, revised) {
 function renderProduct(data, filters) {
   const product = data.product;
   if (!product) {
-    productCard.innerHTML = `<div class="product-empty"><div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div><p>The product appears when the agent can defend its pick.</p></div>`;
+    productCard.innerHTML = `<div class="product-empty"><div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div><p>The product appears when the current filters narrow to a clear match.</p></div>`;
     matchBadge.textContent = "No match yet";
     matchBadge.className = "match-badge";
     productState.textContent = "Waiting for enough detail";
@@ -320,7 +320,7 @@ function resetDemo(keepInput = true) {
   renderFilters({}, 0);
   renderProduct({ product: null }, {});
   streamLabel.textContent = "Ready to listen";
-  setMessage("Ready. Start the stream to watch the agent think.");
+  setMessage("Ready. Start the stream to watch the request arrive.");
   updateRunButton();
   requestInput.disabled = false;
   sampleButton.disabled = false;

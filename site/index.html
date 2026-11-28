@@ -102,7 +102,7 @@
                   </button>
                 </div>
               </div>
-              <p class="live-message" id="live-message" role="status" aria-live="polite">Ready. Start the stream to watch the agent think.</p>
+              <p class="live-message" id="live-message" role="status" aria-live="polite">Ready. Start the stream to watch the request arrive.</p>
             </section>
 
             <aside class="insight-panel" aria-label="Agent interpretation and product result">
@@ -115,9 +115,9 @@
                       <p id="filter-summary">Waiting for the first useful detail</p>
                     </div>
                   </div>
-                  <div class="confidence" aria-label="Filter confidence">
+                  <div class="confidence" aria-label="Inferred filter completeness">
                     <span id="confidence-value">0%</span>
-                    <span>read</span>
+                    <span>filters known</span>
                   </div>
                 </div>
                 <div class="confidence-track" id="confidence-track" role="progressbar" aria-label="Inferred filter completeness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="confidence-progress"></span></div>
@@ -144,7 +144,7 @@
                 <div class="product-card" id="product-card" aria-live="polite" aria-atomic="true">
                   <div class="product-empty">
                     <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
-                    <p>The product appears when the agent can defend its pick.</p>
+                    <p>The product appears when the current filters narrow to a clear match.</p>
                   </div>
                 </div>
                 <p class="product-footnote" id="product-footnote">The catalogue has no product photography; the illustration is a category cue.</p>
