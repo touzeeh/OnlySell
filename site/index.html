@@ -3,15 +3,16 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f4f2eb" />
-    <meta name="description" content="Watch an AI shopping agent infer a request and find a product before the shopper finishes typing." />
+    <meta name="theme-color" content="#f4f1e8" />
+    <meta name="description" content="See an AgentX shopping agent read a request word by word, infer shopping details, and match a product from the catalogue." />
     <title>Ahead — AgentX shopping agent</title>
     <link rel="stylesheet" href="/app.css" />
     <script src="/app.js" defer></script>
   </head>
   <body>
     <div class="site-shell">
-      <header class="topbar">
+      <a class="skip-link" href="#demo-title">Skip to the live demo</a>
+      <header class="topbar" id="top">
         <a class="brand" href="#top" aria-label="Ahead home">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 28 28" fill="none">
@@ -21,49 +22,74 @@
           </span>
           <span class="brand-name">ahead</span>
           <span class="brand-divider" aria-hidden="true"></span>
-          <span class="brand-descriptor">commerce lab</span>
+          <span class="brand-descriptor">shopping agent</span>
         </a>
-        <div class="topbar-right">
-          <span class="connection-state"><span class="connection-dot"></span> Local prototype</span>
-          <a class="topbar-link" href="#benchmark">Development result <span aria-hidden="true">↗</span></a>
-        </div>
+        <nav class="topbar-right" aria-label="Page navigation">
+          <span class="connection-state"><span class="connection-dot" aria-hidden="true"></span> Local demo</span>
+          <a class="topbar-link" href="#benchmark">Public set results <span aria-hidden="true">↗</span></a>
+        </nav>
       </header>
 
-      <main id="top">
+      <main>
         <section class="hero" aria-labelledby="page-title">
           <div class="hero-copy">
-            <p class="eyebrow"><span class="eyebrow-mark"></span> AgentX · Challenge 1</p>
-            <h1 id="page-title">The right product,<br />before the last word.</h1>
-            <p class="hero-deck">A shopping agent that listens for what matters, checks the catalogue, and moves when it has a clear match.</p>
+            <p class="eyebrow"><span class="eyebrow-mark" aria-hidden="true"></span> AgentX · Problem statement 1</p>
+            <h1 id="page-title">Hear the need.<br />Match it as it unfolds.</h1>
+            <p class="hero-deck">The agent reads a request one word at a time, resolves five shopping details, then picks from the supplied 1,074-item catalogue when one product is clear.</p>
+            <p class="hero-meta"><span class="hero-meta-rule" aria-hidden="true"></span> Runs locally · No hosted model or account</p>
           </div>
-          <aside class="hero-note" aria-label="How the demo works">
-            <span class="hero-note-index">01 / 03</span>
-            <p>One word at a time.<br /><strong>One considered pick.</strong></p>
-            <div class="hero-note-track" aria-hidden="true"><span></span><span></span><span></span></div>
-            <div class="hero-note-labels" aria-hidden="true"><span>Listen</span><span>Infer</span><span>Match</span></div>
+
+          <aside class="hero-example" aria-labelledby="hero-example-title">
+            <div class="hero-example-heading">
+              <h2 id="hero-example-title">From request to catalogue</h2>
+              <span>Example · P0879</span>
+            </div>
+            <p class="hero-quote">“Looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it.”</p>
+            <div class="hero-route" aria-hidden="true">
+              <span>Five details</span><span class="hero-route-line"></span><span>One item</span>
+            </div>
+            <div class="hero-product">
+              <div class="hero-art" aria-hidden="true">
+                <svg viewBox="0 0 160 152" fill="none">
+                  <path d="M51 18h58l8 116H86l-7-54-8 54H42l9-116Z" fill="#293E62" stroke="#172C49" stroke-width="3" stroke-linejoin="round" />
+                  <path d="M52 38h56M80 39v40m-20-27v13m40-13v13M61 86l-7 42m45-42 5 42" stroke="#E8EDF3" stroke-opacity=".76" stroke-width="3" stroke-linecap="round" />
+                  <path d="M61 18c1 9 7 14 19 14s18-5 19-14" stroke="#172C49" stroke-width="3" stroke-linecap="round" />
+                </svg>
+              </div>
+              <div class="hero-product-copy">
+                <p class="hero-product-label">Catalogue match</p>
+                <h3>Pacevo Lightweight Track Pants</h3>
+                <p class="hero-product-spec">Navy <span aria-hidden="true">·</span> XXL <span aria-hidden="true">·</span> P0879</p>
+                <p class="hero-price">₹1,349</p>
+              </div>
+            </div>
+            <div class="hero-example-foot">
+              <span>5 details found</span>
+              <span>1 catalogue search</span>
+            </div>
           </aside>
         </section>
 
         <section class="demo-section" aria-labelledby="demo-title">
           <div class="section-heading">
             <div>
-              <p class="section-kicker">THE LIVE DEMO</p>
-              <h2 id="demo-title">Try a request</h2>
+              <p class="section-kicker">Live agent</p>
+              <h2 id="demo-title">Watch the request take shape</h2>
             </div>
-            <p class="section-explainer">Follow the words as they arrive. The agent only sees the stream so far.</p>
+            <p class="section-explainer">Edit the example or write your own. The agent only sees each word after it arrives.</p>
           </div>
 
           <div class="demo-grid">
             <section class="request-panel panel" aria-labelledby="request-title">
               <div class="panel-heading">
                 <div class="panel-title-group">
-                  <span class="step-number">01</span>
+                  <span class="step-number" aria-hidden="true">1</span>
                   <div>
-                    <h3 id="request-title">The request</h3>
-                    <p>Write naturally, or use the example.</p>
+                    <h3 id="request-title">Shopping request</h3>
+                    <p>Use everyday words and add details as you like</p>
                   </div>
                 </div>
-                <span class="panel-meta" id="word-counter">0 words</span>
+                <span class="panel-meta" id="word-counter">0 of 16 words heard</span>
               </div>
 
               <label class="visually-hidden" for="request-input">Shopping request</label>
@@ -71,9 +97,9 @@
               <div class="input-tools">
                 <button class="text-button" id="sample-button" type="button">
                   <svg aria-hidden="true" viewBox="0 0 16 16" fill="none"><path d="M3 4h10M3 8h7M3 12h10" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/><path d="m11 7 2 1-2 1" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
-                  Use the example
+                  Load example
                 </button>
-                <label class="speed-control" for="speed-select">Pace
+                <label class="speed-control" for="speed-select">Word pace
                   <select id="speed-select" aria-label="Word stream speed">
                     <option value="210">Measured</option>
                     <option value="90">Quick</option>
@@ -83,22 +109,22 @@
 
               <div class="stream-box">
                 <div class="stream-heading">
-                  <span class="stream-live"><span class="live-dot"></span><span id="stream-label">Ready to listen</span></span>
+                  <span class="stream-live"><span class="live-dot" aria-hidden="true"></span><span id="stream-label">Ready to listen</span></span>
                   <span class="stream-counter" id="stream-counter">00 / 16</span>
                 </div>
                 <div id="stream-tape" class="stream-tape" aria-live="off">
-                  <span class="stream-placeholder">Your request will appear here as the agent hears it.</span>
+                  <span class="stream-placeholder">The request will appear here as it arrives.</span>
                 </div>
                 <div class="stream-progress-track" aria-hidden="true"><span id="stream-progress"></span></div>
               </div>
 
               <div class="request-footer">
-                <p id="request-hint">Try a real request from the public development set, or make your own.</p>
+                <p id="request-hint">A public development example is preloaded. You can edit it or write your own.</p>
                 <div class="request-actions">
-                  <button class="quiet-button" id="reset-button" type="button">Reset request</button>
+                  <button class="quiet-button" id="reset-button" type="button">Reset run</button>
                   <button class="primary-button" id="run-button" type="button">
                     <span class="button-icon" aria-hidden="true"><svg viewBox="0 0 16 16" fill="none"><path d="m6 3.5 6 4.5-6 4.5v-9Z" fill="currentColor"/></svg></span>
-                    <span id="run-button-label">Run sample request</span>
+                    <span id="run-button-label">Run sample</span>
                   </button>
                 </div>
               </div>
@@ -109,61 +135,87 @@
               <section class="filters-panel panel" aria-labelledby="filters-title">
                 <div class="panel-heading compact-heading">
                   <div class="panel-title-group">
-                    <span class="step-number">02</span>
+                    <span class="step-number" aria-hidden="true">2</span>
                     <div>
-                      <h3 id="filters-title">What it heard</h3>
-                      <p id="filter-summary">Waiting for the first useful detail</p>
+                      <h3 id="filters-title">Shopping details</h3>
+                      <p id="filter-summary">Waiting for the first detail</p>
                     </div>
                   </div>
-                  <div class="confidence" aria-label="Inferred filter completeness">
-                    <span id="confidence-value">0%</span>
-                    <span>filters known</span>
+                  <div class="detail-count" aria-label="Shopping details identified">
+                    <span id="confidence-value">0 / 5</span>
+                    <span>identified</span>
                   </div>
                 </div>
-                <div class="confidence-track" id="confidence-track" role="progressbar" aria-label="Inferred filter completeness" aria-valuemin="0" aria-valuemax="100" aria-valuenow="0"><span id="confidence-progress"></span></div>
+                <div class="confidence-track" id="confidence-track" role="progressbar" aria-label="Shopping details identified" aria-valuemin="0" aria-valuemax="5" aria-valuenow="0"><span id="confidence-progress"></span></div>
                 <dl class="filter-list" id="filter-list">
-                  <div class="filter-row" data-field="category"><dt>Category</dt><dd>Listening</dd></div>
-                  <div class="filter-row" data-field="colour"><dt>Colour</dt><dd>Listening</dd></div>
-                  <div class="filter-row" data-field="size"><dt>Size</dt><dd>Listening</dd></div>
-                  <div class="filter-row" data-field="brand"><dt>Brand</dt><dd>Listening</dd></div>
-                  <div class="filter-row" data-field="max_price"><dt>Budget</dt><dd>Listening</dd></div>
+                  <div class="filter-row" data-field="category"><dt>Category</dt><dd>Not heard yet</dd></div>
+                  <div class="filter-row" data-field="colour"><dt>Colour</dt><dd>Not heard yet</dd></div>
+                  <div class="filter-row" data-field="size"><dt>Size</dt><dd>Not heard yet</dd></div>
+                  <div class="filter-row" data-field="brand"><dt>Brand</dt><dd>Not heard yet</dd></div>
+                  <div class="filter-row" data-field="max_price"><dt>Budget</dt><dd>Not heard yet</dd></div>
                 </dl>
               </section>
 
               <section class="product-panel panel" aria-labelledby="product-title">
                 <div class="product-panel-heading">
                   <div class="panel-title-group">
-                    <span class="step-number">03</span>
+                    <span class="step-number" aria-hidden="true">3</span>
                     <div>
-                      <h3 id="product-title">A considered match</h3>
+                      <h3 id="product-title">Catalogue match</h3>
                       <p id="product-state">Waiting for enough detail</p>
                     </div>
                   </div>
                   <span class="match-badge" id="match-badge">No match yet</span>
                 </div>
-                <div class="product-card" id="product-card" aria-live="polite" aria-atomic="true">
+                <div class="product-card" id="product-card" aria-atomic="true">
                   <div class="product-empty">
-                    <div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div>
-                    <p>The product appears when the current filters narrow to a clear match.</p>
+                    <span class="empty-index" aria-hidden="true">—</span>
+                    <p>A product appears when the details identify a clear catalogue match.</p>
                   </div>
                 </div>
-                <p class="product-footnote" id="product-footnote">The catalogue has no product photography; the illustration is a category cue.</p>
+                <p class="product-footnote" id="product-footnote">The supplied catalogue has no photos; the illustration reflects the item category.</p>
               </section>
             </aside>
           </div>
         </section>
 
-        <section class="benchmark-strip" id="benchmark" aria-labelledby="benchmark-title">
-          <div class="benchmark-intro">
-            <p class="section-kicker">PUBLIC DEVELOPMENT SET</p>
-            <h2 id="benchmark-title">Built for the benchmark.<br /><span>Made to be inspected.</span></h2>
+        <section class="benchmark-section" id="benchmark" aria-labelledby="benchmark-title">
+          <div class="benchmark-heading">
+            <div>
+              <p class="section-kicker">Public development set · 300 requests</p>
+              <h2 id="benchmark-title">Every final pick was correct.<br /><span>Earlier commits can improve.</span></h2>
+            </div>
+            <p class="benchmark-intro-copy">The score reflects both the final product and how early a safe match is committed.</p>
           </div>
-          <div class="benchmark-metrics" aria-label="Development set performance">
-            <div class="metric"><strong>300<span>/300</span></strong><span>requests correct</span></div>
-            <div class="metric"><strong>41.1</strong><span>official dev score</span></div>
-            <div class="metric"><strong>0</strong><span>wrong commits</span></div>
+
+          <div class="benchmark-report">
+            <div class="accuracy-metric">
+              <span class="metric-label">Final answer accuracy</span>
+              <strong>100.0<span>%</span></strong>
+              <span class="metric-detail">300 of 300 requests</span>
+            </div>
+            <div class="score-metric">
+              <span class="metric-label">Evaluator score</span>
+              <strong>41.1<span> / 100</span></strong>
+              <span class="metric-detail">Supplied baseline: 20.0</span>
+            </div>
+            <dl class="benchmark-facts">
+              <div>
+                <dt>Wrong product commits</dt>
+                <dd>0</dd>
+              </div>
+              <div>
+                <dt>Searches per request</dt>
+                <dd>1.00</dd>
+              </div>
+              <div>
+                <dt>Mean earliness</dt>
+                <dd>1.9%</dd>
+                <small>0.30 words · dev-set oracle 16.3%</small>
+              </div>
+            </dl>
           </div>
-          <p class="benchmark-note">Results on the public development set. The hidden evaluation set is separate.</p>
+          <p class="benchmark-note">A correct final pick contributes 40% of the score. A correct early pick adds up to 60% based on how much of the request remains. Wrong commits and extra searches reduce it. Hidden-set results are separate.</p>
         </section>
 
       </main>

@@ -1,39 +1,48 @@
-# Design system
+# Interface direction
 
-## Direction
+## Product
 
-An editorial storefront meets a live lab bench. The product itself is the focus; the agent's internal reading stays visible but quiet. The interface uses a cool ink blue against soft mineral paper, with a restrained coral signal for the live commit.
+Ahead helps a benchmark reviewer see a shopping agent turn an incomplete request into a catalogue match as the request arrives.
 
-## Design dials
+## Character
 
-- Design variance: 4/10
-- Motion intensity: 3/10
-- Visual density: 5/10
+Exact, tactile, quietly curious.
 
-## Tokens
+## World
 
-| Token | Value | Use |
-|---|---|---|
-| `--paper` | `oklch(96% 0.012 92)` | Page background |
-| `--surface` | `oklch(99% 0.006 92)` | Main panels |
-| `--surface-raised` | `oklch(100% 0 0)` | Inputs and product surface |
-| `--ink` | `oklch(24% 0.035 248)` | Main text |
-| `--muted` | `oklch(50% 0.025 248)` | Supporting text |
-| `--line` | `oklch(87% 0.016 245)` | Rules and boundaries |
-| `--accent` | `oklch(62% 0.17 34)` | Active stream and early commit |
-| `--accent-soft` | `oklch(93% 0.045 34)` | Highlighted token background |
-| `--success` | `oklch(48% 0.10 169)` | Confirmed final match |
-| `--success-soft` | `oklch(92% 0.035 169)` | Confirmation surface |
+A clothing catalogue annotated on warm fitting-room paper, with deep ink for the item and a restrained coral mark for the live commitment.
 
-## Type
+## Moments
 
-- Display: Georgia / `Iowan Old Style`, with a serif fallback.
-- Interface: Aptos / `Segoe UI` / system sans-serif.
-- Numeric metadata: system sans-serif with tabular figures.
+- The last word received is highlighted in the request stream.
+- A drawn catalogue item carries the result, because the source dataset has no product photography.
 
-## Shape and motion
+## Signature
 
-- 4 px spacing base; 10 px, 16 px, and 24 px radii.
-- 1 px rules define structure. Shadows are reserved for the focused product surface.
-- Interactive motion uses transform and opacity only, stays under 200 ms, and respects reduced-motion preferences.
-- Main columns collapse to a single reading order at 820 px and below; controls remain at least 44 px tall.
+A thin coral route connects the example request to its selected catalogue item.
+
+## Interface rules
+
+- Keep the request, extracted details, and selected item visible in that order.
+- Show the number of details identified, not a confidence probability.
+- Explain the selection with attributes checked against the product record.
+- Give the local demo a short path to the public development-set evidence.
+- Keep the hidden evaluation set clearly separate from the recorded development result.
+- Use warm paper, ink-blue text, hairline dividers, and coral only for an active word or action.
+- Use Georgia for large editorial text and the system sans-serif stack for controls and body copy.
+- Use 4 px spacing increments, 8 px control corners, and 14 px panel corners.
+- Keep controls at least 44 px tall, visible focus, a single-column mobile flow, and reduced-motion support.
+
+## Benchmark figures shown
+
+| Measure | Development result |
+|---|---:|
+| Requests | 300 |
+| Final accuracy | 100.0% (300 / 300) |
+| Evaluator score | 41.1 / 100 |
+| Supplied baseline score | 20.0 / 100 |
+| Wrong commits | 0 |
+| Searches per request | 1.00 |
+| Mean earliness | 0.30 words (1.9% of request; oracle 16.3%) |
+
+The score gives 40% to a correct final pick and up to 60% to a correct early pick, then subtracts for wrong commitments and extra searches. The hidden evaluation set is separate.

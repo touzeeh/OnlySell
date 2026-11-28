@@ -106,6 +106,7 @@ function renderTape() {
   }
   const fragment = document.createDocumentFragment();
   state.tokens.slice(0, state.index).forEach((word, index) => {
+    if (index > 0) fragment.append(document.createTextNode(" "));
     const token = document.createElement("span");
     token.className = "word-token";
     if (index === state.index - 1 && !state.finished) token.classList.add("is-current");
@@ -117,13 +118,13 @@ function renderTape() {
 }
 
 function displayFilterValue(field, value) {
-  if (value === null || value === undefined || value === "") return "Not specified";
+  if (value === null || value === undefined || value === "") return "Not heard yet";
   if (field === "max_price") return `Up to ${formatCurrency(value)}`;
   if (field === "category") return String(value).replace(/\b\w/g, (letter) => letter.toUpperCase());
   return String(value);
 }
 
-function renderFilters(filters = {}, confidence = 0) {
+function renderFilters(filters = {}) {
   let count = 0;
   FILTER_FIELDS.forEach(([field]) => {
     const row = document.querySelector(`.filter-row[data-field="${field}"]`);
@@ -151,15 +152,16 @@ function renderFilters(filters = {}, confidence = 0) {
     }
   });
   state.previousFilters = { ...filters };
-  const confidencePercent = Math.max(0, Math.min(100, Math.round((confidence || 0) * 100)));
-  confidenceValue.textContent = `${confidencePercent}%`;
-  confidenceTrack.setAttribute("aria-valuenow", String(confidencePercent));
-  confidenceProgress.style.transform = `scaleX(${confidencePercent / 100})`;
+  const total = FILTER_FIELDS.length;
+  confidenceValue.textContent = `${count} / ${total}`;
+  confidenceTrack.setAttribute("aria-valuenow", String(count));
+  confidenceTrack.setAttribute("aria-valuetext", `${count} of ${total} shopping details identified`);
+  confidenceProgress.style.transform = `scaleX(${count / total})`;
   filterSummary.textContent = count === 5
-    ? "All five shopping constraints are clear"
+    ? "All five details identified"
     : count > 0
-      ? `${count} of 5 shopping details identified`
-      : "Waiting for the first useful detail";
+      ? `${count} of 5 details identified`
+      : "Waiting for the first detail";
 }
 
 function formatCurrency(amount) {
@@ -205,27 +207,52 @@ function productIllustration(category, color) {
   return `<svg viewBox="0 0 128 104" fill="none" aria-hidden="true">${paths[shape].replaceAll("{tone}", tone).replaceAll("{edge}", edge)}</svg>`;
 }
 
+function comparable(value) {
+  return String(value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+}
+
 function explanation(product, filters, finalMatch, revised) {
-  const details = [];
-  if (filters.colour) details.push(String(filters.colour));
-  if (filters.brand) details.push(String(filters.brand));
-  if (filters.category) details.push(String(filters.category));
-  if (filters.size) details.push(`size ${filters.size}`);
-  const sentence = details.length ? `Matches ${details.join(" · ")}.` : "A strong match from the catalogue.";
-  const budget = filters.max_price ? ` Within ${formatCurrency(filters.max_price)}.` : "";
-  if (revised) return `The remaining words changed a preference. This final pick now fits.${budget}`;
-  if (finalMatch) return `${sentence}${budget}`;
-  return `${sentence}${budget} The request is still arriving.`;
+  const fields = [
+    ["category", "category"],
+    ["colour", "colour"],
+    ["size", "size"],
+    ["brand", "brand"],
+    ["max_price", "budget"],
+  ];
+  const stated = fields.filter(([field]) => filters[field] !== null && filters[field] !== undefined && filters[field] !== "");
+  if (!stated.length) return "A catalogue option while the request is still arriving.";
+
+  const matched = [];
+  const unmet = [];
+  stated.forEach(([field, label]) => {
+    let fits;
+    if (field === "max_price") {
+      fits = Number(product.price) <= Number(filters.max_price);
+      label = `within ${formatCurrency(filters.max_price)}`;
+    } else {
+      fits = comparable(product[field]) === comparable(filters[field]);
+      if (field === "size") label = `size ${filters[field]}`;
+      else label = String(filters[field]);
+    }
+    (fits ? matched : unmet).push(label);
+  });
+
+  const summary = matched.length === stated.length
+    ? `Matches all ${stated.length} stated details: ${matched.join(" · ")}.`
+    : `Matches ${matched.length} of ${stated.length} stated details${matched.length ? `: ${matched.join(" · ")}` : ""}.${unmet.length ? ` Not met: ${unmet.join(" · ")}.` : ""}`;
+  if (revised) return `The final pick changed after a later detail. ${summary}`;
+  if (finalMatch) return summary;
+  return `${summary} The request is still arriving.`;
 }
 
 function renderProduct(data, filters) {
   const product = data.product;
   if (!product) {
-    productCard.innerHTML = `<div class="product-empty"><div class="empty-mark" aria-hidden="true"><span></span><span></span><span></span></div><p>The product appears when the current filters narrow to a clear match.</p></div>`;
+    productCard.innerHTML = `<div class="product-empty"><span class="empty-index" aria-hidden="true">—</span><p>A product appears when the details identify a clear catalogue match.</p></div>`;
     matchBadge.textContent = "No match yet";
     matchBadge.className = "match-badge";
     productState.textContent = "Waiting for enough detail";
-    productFootnote.textContent = "The catalogue has no product photography; the illustration is a category cue.";
+    productFootnote.textContent = "The supplied catalogue has no photos; the illustration reflects the item category.";
     return;
   }
 
@@ -250,8 +277,9 @@ function renderProduct(data, filters) {
   const safeCategory = escapeHTML(product.category);
   const why = escapeHTML(explanation(product, filters || {}, isFinal, revised));
   const sizeText = product.size ? `Size ${escapeHTML(product.size)}` : safeCategory;
+  const previousId = productCard.querySelector(".product-result")?.dataset.productId;
   productCard.innerHTML = `
-    <article class="product-result" style="--art-background:${palette[0]}">
+    <article class="product-result" data-product-id="${safeId}" style="--art-background:${palette[0]}">
       <div class="product-art">${productIllustration(product.category, product.colour)}</div>
       <div class="product-info">
         <div class="product-brandline"><span>${safeBrand}</span><span class="product-id">${safeId}</span></div>
@@ -262,7 +290,8 @@ function renderProduct(data, filters) {
     </article>
     <p class="fit-explanation"><strong>Why this fits</strong> · ${why}</p>`;
   const card = productCard.querySelector(".product-result");
-  requestAnimationFrame(() => card.classList.add("is-visible"));
+  if (previousId === product.product_id) card.classList.add("is-visible");
+  else requestAnimationFrame(() => card.classList.add("is-visible"));
   productFootnote.textContent = isFinal
     ? `Final product ID ${product.product_id} · ${data.search_count} counted catalogue search${data.search_count === 1 ? "" : "es"}.`
     : `Early product ID ${product.product_id} · request still in progress.`;
@@ -281,7 +310,7 @@ function renderSnapshot(data) {
 function updateRunButton() {
   const icon = runButton.querySelector(".button-icon");
   if (state.isStarting) {
-    runButtonLabel.textContent = "Starting…";
+    runButtonLabel.textContent = "Starting";
     runButton.disabled = true;
     return;
   }
@@ -439,7 +468,7 @@ runButton.addEventListener("click", () => {
   if (state.isStarting) return;
   if (state.isStreaming && !state.paused) {
     state.paused = true;
-    runButtonLabel.textContent = "Pausing…";
+    runButtonLabel.textContent = "Pausing";
     return;
   }
   if (state.paused && state.sessionId) {
@@ -459,14 +488,18 @@ resetButton.addEventListener("click", () => resetDemo(true));
 sampleButton.addEventListener("click", () => {
   if (state.isStreaming || state.isStarting) return;
   requestInput.value = SAMPLE_REQUEST;
+  resetDemo(true);
   setMessage("Example loaded. Start the stream to watch this request arrive.");
-  updateRunButton();
-  updateCounters();
 });
 
 requestInput.addEventListener("input", () => {
-  if (!state.tokens.length) updateCounters();
-  if (!state.isStreaming && !state.isStarting && !state.finished) updateRunButton();
+  if (state.isStreaming || state.isStarting) return;
+  if (state.tokens.length || state.finished) {
+    resetDemo(true);
+    return;
+  }
+  updateCounters();
+  updateRunButton();
 });
 
 resetDemo(true);
