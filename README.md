@@ -4,13 +4,11 @@ A reproducible shopping agent for Techfest IIT Bombay's AgentX Problem Statement
 
 ## See it run in a browser
 
-The project includes a small local website that calls this same Python agent one word at a time. It needs no account, API key, or extra package.
+On Windows, double-click `start-demo.bat`. It starts the local website, opens it in your browser, and chooses an available port between 8000 and 8010. Keep the opened terminal window running while you use the demo; press `Ctrl+C` there to stop it. No account, API key, or extra package is needed.
 
-```sh
-python app.py
-```
+On macOS or Linux, run `python3 start_demo.py` from this folder. To start the server without automatically opening a browser, use `python app.py` and visit [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
-Then open [http://127.0.0.1:8000](http://127.0.0.1:8000). Select **Run sample request** to watch the example arrive, see the inferred details change, and inspect the product match. The site uses the same Python agent and catalogue as the evaluator. Press `Ctrl+C` in the terminal when you are finished.
+Select **Run sample request** to watch the example arrive, see the inferred details change, and inspect the product match. The site uses the same Python agent and catalogue as the evaluator.
 
 ## Run it
 
@@ -83,6 +81,7 @@ The agent follows the official interface: `Agent(tools)`, `start(request_id)`, `
 ## Files
 
 - `my_agent.py` — agent implementation.
+- `start-demo.bat` and `start_demo.py` — start the local server and open the browser.
 - `src/catalogue_index.py` — exact candidate counts from the catalogue.
 - `src/decision_engine.py` — tunable early-commit gate and confidence score.
 - `src/claude_fallback.py` — optional structured Anthropic API adapter.
