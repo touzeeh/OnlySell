@@ -1,14 +1,16 @@
 "use strict";
 
 /**
- * OnlySell Storefront & Matchmaker Client
- * Handles catalogue browsing, inline variant selection, local bag persistence,
- * word-by-word anticipatory agent streaming, detail chip editing, and motion/a11y.
+ * OnlySell Storefront & Anticipatory Shopping Agent Console
+ * Implements live keystroke parsing (120ms debounce + AbortController),
+ * inline slot token highlighting, ghost autocomplete, narrowing funnel,
+ * 9-state result machine, 5-step trace, jury JSON inspector, and dev state switcher.
  */
 
 const PAGE_SIZE = 20;
 const STORAGE_BAG_KEY = "onlysell-demo-bag";
 const STORAGE_BANNER_KEY = "onlysell-banner-dismissed";
+const STORAGE_DEV_DETAILS_KEY = "onlysell-agent-details-open";
 
 const EXAMPLE_REQUESTS = [
   "looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it",
@@ -36,24 +38,23 @@ const COLOR_SWATCHES = {
   yellow: "#d7b83e",
 };
 
-// Map each catalogue category to curated 4:5 studio product photography (AVIF + WebP)
 const CATEGORY_PHOTOS = {
-  "backpacks": ["/images/products/backpacks"],
-  "caps": ["/images/products/caps"],
-  "dresses": ["/images/products/dresses"],
-  "headphones": ["/images/products/headphones"],
-  "hoodies": ["/images/products/hoodies"],
-  "jackets": ["/images/products/jackets"],
-  "jeans": ["/images/products/jeans"],
-  "kurtas": ["/images/products/kurtas"],
+  backpacks: ["/images/products/backpacks"],
+  caps: ["/images/products/caps"],
+  dresses: ["/images/products/dresses"],
+  headphones: ["/images/products/headphones"],
+  hoodies: ["/images/products/hoodies"],
+  jackets: ["/images/products/jackets"],
+  jeans: ["/images/products/jeans"],
+  kurtas: ["/images/products/kurtas"],
   "running shoes": ["/images/products/running-shoes", "/images/products/running-shoes-2"],
-  "sandals": ["/images/products/sandals", "/images/products/sandals-2"],
-  "shirts": ["/images/products/shirts"],
-  "sneakers": ["/images/products/sneakers"],
+  sandals: ["/images/products/sandals", "/images/products/sandals-2"],
+  shirts: ["/images/products/shirts"],
+  sneakers: ["/images/products/sneakers"],
   "t-shirts": ["/images/products/t-shirts"],
   "track pants": ["/images/products/track-pants"],
-  "wallets": ["/images/products/wallets"],
-  "watches": ["/images/products/watches"],
+  wallets: ["/images/products/wallets"],
+  watches: ["/images/products/watches"],
 };
 
 const FILTER_FIELDS = [
@@ -64,12 +65,87 @@ const FILTER_FIELDS = [
   ["max_price", "Budget"],
 ];
 
+// Local predictive token tables matching backend parser for instant keystroke feedback
+const LOCAL_CATEGORY_ALIASES = {
+  "track pants": "track pants",
+  trackpants: "track pants",
+  trackpant: "track pants",
+  trackpnts: "track pants",
+  joggers: "track pants",
+  jogger: "track pants",
+  "running shoes": "running shoes",
+  runners: "running shoes",
+  "jogging shoes": "running shoes",
+  sneakers: "sneakers",
+  sneaker: "sneakers",
+  sandals: "sandals",
+  sandal: "sandals",
+  slides: "sandals",
+  slide: "sandals",
+  floaters: "sandals",
+  "t-shirts": "t-shirts",
+  "t-shirt": "t-shirts",
+  tshirt: "t-shirts",
+  tshirts: "t-shirts",
+  tee: "t-shirts",
+  tees: "t-shirts",
+  shirts: "shirts",
+  shirt: "shirts",
+  jeans: "jeans",
+  denim: "jeans",
+  dresses: "dresses",
+  dress: "dresses",
+  kurtas: "kurtas",
+  kurta: "kurtas",
+  hoodies: "hoodies",
+  hoodie: "hoodies",
+  sweatshirt: "hoodies",
+  jackets: "jackets",
+  jacket: "jackets",
+  windcheater: "jackets",
+  backpacks: "backpacks",
+  backpack: "backpacks",
+  caps: "caps",
+  cap: "caps",
+  headphones: "headphones",
+  headphone: "headphones",
+  earphones: "headphones",
+  watches: "watches",
+  watch: "watches",
+  wallets: "wallets",
+  wallet: "wallets",
+};
+
+const LOCAL_COLOUR_ALIASES = {
+  "navy blue": "navy",
+  "olive green": "olive",
+  gray: "grey",
+  kaala: "black",
+  kala: "black",
+  safed: "white",
+  neela: "blue",
+  laal: "red",
+  hara: "green",
+  gulabi: "pink",
+  bhura: "brown",
+  peela: "yellow",
+  golden: "gold",
+};
+
+const LOCAL_EXTERNAL_BRANDS = new Set([
+  "nike", "adidas", "puma", "reebok", "jordan", "zara", "uniqlo", "levis",
+  "converse", "vans", "asics", "skechers", "sony", "bose", "apple", "samsung",
+  "jbl", "gucci", "prada", "bata", "woodland", "casio", "timex", "fossil", "titan",
+]);
+
+const LOCAL_AMBIGUOUS_WORDS = new Set(["shoes", "shoe", "footwear", "gym", "workout", "office", "wedding", "travel", "tops", "pants"]);
+
 const INFO_CONTENT = {
   contact: {
     eyebrow: "Get in touch",
     title: "Contact OnlySell",
     html: `
-      <p>OnlySell is an open-source anticipatory shopping demonstration built by <strong>touzeeh</strong>.</p>
+      <p>OnlySell is an open-source anticipatory shopping demonstration built by <strong>touzeeh</strong> for AgentX Track 1.</p>
       <p>For questions, bug reports, or evaluation inquiries, please open an issue on <a href="https://github.com/touzeeh/OnlySell/issues" target="_blank" rel="noopener noreferrer">GitHub (touzeeh/OnlySell)</a> or email <a href="mailto:touzeeh@engineer.com">touzeeh@engineer.com</a>.</p>
     `,
   },
@@ -77,17 +153,130 @@ const INFO_CONTENT = {
     eyebrow: "Data handling",
     title: "Privacy notice",
     html: `
-      <p>Your shopping bag and dismissed banner preference are stored exclusively in your own browser using <code>localStorage</code> and <code>sessionStorage</code>.</p>
-      <p>Catalogue search and filter controls run locally in your browser. When you submit a note in <em>Find my match</em>, the text is sent to <code>/api/anticipate</code> solely to return matching catalogue products without creating user accounts, tracking cookies, or retaining personal logs.</p>
+      <p>Your shopping bag, dismissed banner state, and Agent details toggle are stored locally in your browser.</p>
+      <p>Catalogue filtering runs in your browser. Submitting a request sends text to <code>/api/anticipate</code> solely to match catalogue products without user accounts or tracking cookies.</p>
     `,
   },
   terms: {
     eyebrow: "Demo terms",
     title: "Terms of demo use",
     html: `
-      <p>OnlySell is a non-commercial portfolio and research storefront displaying a synthetic 416-style product catalogue.</p>
-      <p>No items are sold, shipped, or charged, and checkout displays a preview confirmation only without collecting payment details.</p>
+      <p>OnlySell is a non-commercial research storefront displaying a synthetic 416-style product catalogue.</p>
+      <p>No items are sold, shipped, or charged, and checkout displays a preview notice without collecting payment details.</p>
     `,
+  },
+};
+
+// Mock states for Dev/Jury "State switcher" preview (Section OUTPUT)
+const MOCK_STATES = {
+  idle: { uiState: "idle", text: "", slots: {}, narrowing_counts: [416] },
+  typing: {
+    uiState: "typing",
+    text: "navy pacevo",
+    slots: { colour: "navy", brand: "Pacevo" },
+    confidence: 0.62,
+    narrowing_counts: [416, 48, 6],
+    chosen_id: "P0879",
+    product: { product_id: "P0879", title: "Pacevo Lightweight Track Pants, Navy", brand: "Pacevo", category: "track pants", colour: "navy", size: "XXL", price: 1349, description: "Breathable tapered track pants in navy." },
+    alternatives: [],
+  },
+  understanding: {
+    uiState: "understanding",
+    text: "looking for Pacevo trackpants XXL up to 2,500",
+    slots: { brand: "Pacevo", category: "track pants", size: "XXL", max_price: 2500 },
+    narrowing_counts: [416, 22, 4],
+  },
+  searching: {
+    uiState: "searching",
+    text: "looking for Pacevo trackpants XXL up to 2,500",
+    slots: { brand: "Pacevo", category: "track pants", size: "XXL", max_price: 2500 },
+    narrowing_counts: [416, 22, 4, 1],
+  },
+  confident_match: {
+    uiState: "confident_match",
+    action: "commit",
+    text: "looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it",
+    slots: { category: "track pants", colour: "navy", size: "XXL", brand: "Pacevo", max_price: 2500 },
+    confidence: 0.99,
+    narrowing_counts: [416, 22, 6, 1, 1, 1],
+    matched_fields: ["category", "colour", "size", "brand", "max_price"],
+    unmet_fields: [],
+    chosen_id: "P0879",
+    latency_ms: 11,
+    searches: 1,
+    query: "Pacevo track pants navy XXL 2500",
+    product: { product_id: "P0879", title: "Pacevo Lightweight Track Pants, Navy", brand: "Pacevo", category: "track pants", colour: "navy", size: "XXL", price: 1349, description: "Lightweight tapered track pants in navy." },
+    alternatives: [
+      { product_id: "P0811", title: "Strydo Lightweight Track Pants, Navy", brand: "Strydo", category: "track pants", colour: "navy", size: "XXL", price: 1499, match_note: "Different brand (Strydo)" },
+      { product_id: "P0869", title: "Pacevo Lightweight Track Pants, Black", brand: "Pacevo", category: "track pants", colour: "black", size: "XXL", price: 1349, match_note: "In black instead" },
+      { product_id: "P0874", title: "Pacevo Lightweight Track Pants, Grey", brand: "Pacevo", category: "track pants", colour: "grey", size: "XXL", price: 1349, match_note: "In grey instead" },
+    ],
+  },
+  close_match: {
+    uiState: "close_match",
+    action: "commit",
+    text: "Sonquil headphones under ₹500",
+    slots: { category: "headphones", brand: "Sonquil", max_price: 500 },
+    confidence: 0.48,
+    narrowing_counts: [416, 38, 12, 0],
+    matched_fields: ["category", "brand"],
+    unmet_fields: ["max_price"],
+    chosen_id: "P0980",
+    latency_ms: 9,
+    searches: 1,
+    query: "Sonquil headphones 500",
+    product: { product_id: "P0980", title: "Sonquil Wireless On-Ear Headphones, Black", brand: "Sonquil", category: "headphones", colour: "black", size: "", price: 749, description: "Compact wireless on-ear headphones." },
+    alternatives: [
+      { product_id: "P0981", title: "Sonquil Wireless On-Ear Headphones, Blue", brand: "Sonquil", category: "headphones", colour: "blue", size: "", price: 749, match_note: "₹249 over budget" },
+      { product_id: "P0985", title: "Sonquil Studio Over-Ear Headphones, Black", brand: "Sonquil", category: "headphones", colour: "black", size: "", price: 4899, match_note: "₹4,399 over budget" },
+    ],
+  },
+  needs_clarification: {
+    uiState: "needs_clarification",
+    action: "clarify",
+    text: "black shoes size 9",
+    slots: { colour: "black", size: "9" },
+    confidence: 0.42,
+    narrowing_counts: [416, 101, 13],
+    matched_fields: ["colour", "size"],
+    unmet_fields: ["category"],
+    chosen_id: null,
+    latency_ms: 8,
+    searches: 1,
+    clarification: {
+      field: "category",
+      question: "Multiple categories fit that note — which one did you mean?",
+      options: ["running shoes", "sneakers", "sandals"],
+    },
+    alternatives: [
+      { product_id: "P0063", title: "Pacevo Strata Running Shoes, Black", brand: "Pacevo", category: "running shoes", colour: "black", size: "9", price: 3299, match_note: "Category: running shoes" },
+      { product_id: "P0113", title: "Loomsy Canvas 5 Sneakers, Black", brand: "Loomsy", category: "sneakers", colour: "black", size: "9", price: 2499, match_note: "Category: sneakers" },
+      { product_id: "P0170", title: "Urbanyx Strap Sandals, Black", brand: "Urbanyx", category: "sandals", colour: "black", size: "9", price: 899, match_note: "Category: sandals" },
+    ],
+  },
+  no_match: {
+    uiState: "no_match",
+    action: "abstain",
+    text: "nike air jordan",
+    slots: {},
+    unknown_brand: "Nike Air Jordan",
+    inferred_category: "sneakers",
+    confidence: 0.08,
+    narrowing_counts: [416],
+    chosen_id: null,
+    latency_ms: 6,
+    searches: 1,
+    alternatives: [
+      { product_id: "P0108", title: "Loomsy Court Sneakers, White", brand: "Loomsy", category: "sneakers", colour: "white", size: "9", price: 2599, match_note: "Same category · similar price" },
+      { product_id: "P0111", title: "Loomsy Classic 3 Sneakers, Navy", brand: "Loomsy", category: "sneakers", colour: "navy", size: "8", price: 2799, match_note: "Same category · similar price" },
+      { product_id: "P0114", title: "Strydo Street Sneakers, Black", brand: "Strydo", category: "sneakers", colour: "black", size: "9", price: 2999, match_note: "Same category · similar price" },
+    ],
+  },
+  error: {
+    uiState: "error",
+    text: "navy jacket under 4000",
+    errorMessage: "Could not reach the matching service right now. Your note is preserved — click Retry.",
+    slots: { colour: "navy", category: "jackets", max_price: 4000 },
   },
 };
 
@@ -112,27 +301,39 @@ const state = {
     sort: "catalogue",
   },
   visibleCount: PAGE_SIZE,
-  selectedCardSize: new Map(), // styleId -> productId
+  selectedCardSize: new Map(),
   inlineSizeOpenId: null,
   cart: [],
   toastTimer: null,
   exampleIndex: 0,
   lastDialogTrigger: null,
+  sessionStats: {
+    searches: 0,
+    lastTimeMs: null,
+    wrongPicks: 0,
+    abstained: 0,
+  },
   agent: {
+    uiState: "idle", // idle | typing | understanding | searching | confident_match | close_match | needs_clarification | no_match | error
     running: false,
-    sessionId: null,
-    tokens: [],
-    index: 0,
+    requestSeq: 0,
+    inputFocused: false,
+    activeBaseFilters: null,
+    typingSimTimer: null,
+    debounceTimer: null,
+    abortController: null,
     filters: {},
-    prevFilters: {},
+    unknownBrand: null,
+    fuzzyCorrections: {},
     overrides: {},
     removedFields: [],
     editingField: null,
-    earlyId: null,
-    earlyWord: null,
-    finished: false,
-    alternatives: [],
-    alternativesExpanded: false,
+    ghostSuffix: "",
+    lastPayload: null,
+    firstTraceOpened: false,
+    traceTimerIds: [],
+    lastNarrowingCount: 416,
+    feedbackVote: null,
   },
 };
 
@@ -166,9 +367,7 @@ function photoBaseForProduct(category, seed = "") {
   if (options.length === 1) return options[0];
   let hash = 0;
   const s = String(seed || "");
-  for (let i = 0; i < s.length; i += 1) {
-    hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
-  }
+  for (let i = 0; i < s.length; i += 1) hash = (hash * 31 + s.charCodeAt(i)) >>> 0;
   return options[hash % options.length];
 }
 
@@ -196,14 +395,7 @@ function compareSizes(a, b) {
 function groupStyles(products) {
   const groups = new Map();
   products.forEach((product) => {
-    const key = JSON.stringify([
-      product.title,
-      product.brand,
-      product.category,
-      product.colour,
-      product.price,
-      product.description,
-    ]);
+    const key = JSON.stringify([product.title, product.brand, product.category, product.colour, product.price, product.description]);
     let group = groups.get(key);
     if (!group) {
       group = {
@@ -222,11 +414,10 @@ function groupStyles(products) {
     group.variants.push(product);
   });
 
-  // Interleave categories so featured catalogue order displays broad visual variety
   const queuesMap = new Map();
-  [...groups.values()].forEach((style) => {
-    if (!queuesMap.has(style.category)) queuesMap.set(style.category, []);
-    queuesMap.get(style.category).push(style);
+  [...groups.values()].forEach((s) => {
+    if (!queuesMap.has(s.category)) queuesMap.set(s.category, []);
+    queuesMap.get(s.category).push(s);
   });
   const queues = [...queuesMap.values()];
   const styles = [];
@@ -235,14 +426,1074 @@ function groupStyles(products) {
       if (q.length) styles.push(q.shift());
     });
   }
-  styles.forEach((style) =>
-    style.variants.sort((a, b) => compareSizes(a.size, b.size) || a.product_id.localeCompare(b.product_id))
-  );
+  styles.forEach((s) => s.variants.sort((a, b) => compareSizes(a.size, b.size) || a.product_id.localeCompare(b.product_id)));
   return styles;
 }
 
 /* --------------------------------------------------------------------------
- * Header, Demo Banner, Scroll-Spy & Stats Count-Up
+ * Local Predictive Parser: Token Highlighting, Ghost Autocomplete & Narrowing
+ * -------------------------------------------------------------------------- */
+
+function levenshtein(a, b) {
+  const m = a.length;
+  const n = b.length;
+  const dp = Array.from({ length: m + 1 }, () => new Array(n + 1).fill(0));
+  for (let i = 0; i <= m; i += 1) dp[i][0] = i;
+  for (let j = 0; j <= n; j += 1) dp[0][j] = j;
+  for (let i = 1; i <= m; i += 1) {
+    for (let j = 1; j <= n; j += 1) {
+      const cost = a[i - 1] === b[j - 1] ? 0 : 1;
+      dp[i][j] = Math.min(dp[i - 1][j] + 1, dp[i][j - 1] + 1, dp[i - 1][j - 1] + cost);
+    }
+  }
+  return dp[m][n];
+}
+
+function analyzeTokensLocally(text) {
+  const slots = { category: null, colour: null, size: null, brand: null, max_price: null };
+  let unknownBrand = null;
+  const spans = []; // { start, end, type, label }
+  const lower = text.toLowerCase();
+
+  // Multi-word colour phrases
+  for (const [phrase, canon] of Object.entries(LOCAL_COLOUR_ALIASES)) {
+    if (!phrase.includes(" ")) continue;
+    const re = new RegExp(`\\b${phrase}\\b`, "gi");
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      slots.colour = canon;
+      spans.push({ start: m.index, end: m.index + m[0].length, type: "colour", label: canon });
+    }
+  }
+
+  // Multi-word categories
+  for (const phrase of ["running shoes", "jogging shoes", "track pants"]) {
+    const re = new RegExp(`\\b${phrase}\\b`, "gi");
+    let m;
+    while ((m = re.exec(text)) !== null) {
+      slots.category = LOCAL_CATEGORY_ALIASES[phrase];
+      spans.push({ start: m.index, end: m.index + m[0].length, type: "category", label: slots.category });
+    }
+  }
+
+  // Budget cues e.g. under 2,500 / up to ₹2500 / max 1.5k
+  const budgetRe = /(?:under|below|less than|within|up to|upto|max|budget|rs\.?|₹)\s*₹?\s*([\d,]+(?:\.\d+)?)\s*(k)?/gi;
+  let bm;
+  while ((bm = budgetRe.exec(text)) !== null) {
+    let val = parseFloat(bm[1].replace(/,/g, ""));
+    if (bm[2]) val *= 1000;
+    if (!Number.isNaN(val) && val > 0) {
+      slots.max_price = Math.round(val);
+      spans.push({ start: bm.index, end: bm.index + bm[0].length, type: "budget", label: slots.max_price });
+    }
+  }
+
+  // Token-by-token matching
+  const wordRe = /[a-z0-9&'₹]+/gi;
+  const brandLowerMap = new Map(state.brands.map((b) => [b.toLowerCase(), b]));
+  const colourSet = new Set(state.colours.map((c) => c.toLowerCase()));
+  const sizeMap = new Map(state.sizes.map((s) => [s.toLowerCase(), s]));
+
+  let wm;
+  while ((wm = wordRe.exec(text)) !== null) {
+    const start = wm.index;
+    const end = start + wm[0].length;
+    if (spans.some((s) => start < s.end && end > s.start)) continue;
+    const raw = wm[0];
+    const tok = raw.toLowerCase();
+
+    if (LOCAL_EXTERNAL_BRANDS.has(tok)) {
+      unknownBrand = raw.charAt(0).toUpperCase() + raw.slice(1);
+      spans.push({ start, end, type: "unknown", label: unknownBrand });
+      continue;
+    }
+    if (brandLowerMap.has(tok)) {
+      slots.brand = brandLowerMap.get(tok);
+      spans.push({ start, end, type: "brand", label: slots.brand });
+      continue;
+    }
+    if (LOCAL_CATEGORY_ALIASES[tok]) {
+      slots.category = LOCAL_CATEGORY_ALIASES[tok];
+      spans.push({ start, end, type: "category", label: slots.category });
+      continue;
+    }
+    if (colourSet.has(tok) || LOCAL_COLOUR_ALIASES[tok]) {
+      slots.colour = LOCAL_COLOUR_ALIASES[tok] || tok;
+      spans.push({ start, end, type: "colour", label: slots.colour });
+      continue;
+    }
+    if (sizeMap.has(tok) && (tok.length > 1 || /\b(xs|s|m|l|xl|xxl)\b/i.test(raw))) {
+      slots.size = sizeMap.get(tok);
+      spans.push({ start, end, type: "size", label: slots.size });
+      continue;
+    }
+    // Fuzzy typo detection (<=2 edits) on brand / category
+    if (tok.length >= 4 && !LOCAL_AMBIGUOUS_WORDS.has(tok)) {
+      for (const [bLow, bName] of brandLowerMap.entries()) {
+        if (Math.abs(bLow.length - tok.length) <= 2 && levenshtein(tok, bLow) <= 2) {
+          slots.brand = bName;
+          spans.push({ start, end, type: "brand", label: bName });
+          break;
+        }
+      }
+      if (!spans.some((s) => s.start === start)) {
+        for (const [cAlias, cCanon] of Object.entries(LOCAL_CATEGORY_ALIASES)) {
+          if (!cAlias.includes(" ") && Math.abs(cAlias.length - tok.length) <= 2 && levenshtein(tok, cAlias) <= 2) {
+            slots.category = cCanon;
+            spans.push({ start, end, type: "category", label: cCanon });
+            break;
+          }
+        }
+      }
+    }
+  }
+
+  spans.sort((a, b) => a.start - b.start);
+  return { slots, spans, unknownBrand };
+}
+
+function renderTokenHighlights(text, spans) {
+  const backdrop = $("#token-backdrop");
+  if (!backdrop) return;
+  if (!text) {
+    backdrop.innerHTML = "";
+    return;
+  }
+  let html = "";
+  let cursor = 0;
+  spans.forEach((sp) => {
+    if (sp.start < cursor) return;
+    if (sp.start > cursor) html += escapeHTML(text.slice(cursor, sp.start));
+    const cls = sp.type === "unknown" ? "tok-unknown" : `tok-${sp.type}`;
+    html += `<mark class="${cls}">${escapeHTML(text.slice(sp.start, sp.end))}</mark>`;
+    cursor = sp.end;
+  });
+  if (cursor < text.length) html += escapeHTML(text.slice(cursor));
+  backdrop.innerHTML = html + "\n";
+  backdrop.scrollTop = $("#request-input").scrollTop;
+}
+
+function computeGhostAndPredictions(text, slots, unknownBrand) {
+  const trimmed = text.trim();
+  const ghostEl = $("#ghost-overlay");
+  const ghostHint = $("#ghost-hint");
+  const predStrip = $("#prediction-strip");
+  const predChips = $("#prediction-chips");
+
+  if (!trimmed || unknownBrand || state.agent.running || trimmed.length < 3) {
+    state.agent.ghostSuffix = "";
+    if (ghostEl) ghostEl.innerHTML = "";
+    if (ghostHint) ghostHint.hidden = true;
+    if (predStrip) predStrip.hidden = true;
+    return;
+  }
+
+  // Find matching styles in memory for smart ghost completions
+  const matching = state.styles.filter((s) => {
+    if (slots.category && comparable(s.category) !== comparable(slots.category)) return false;
+    if (slots.brand && comparable(s.brand) !== comparable(slots.brand)) return false;
+    if (slots.colour && comparable(s.colour) !== comparable(slots.colour)) return false;
+    if (slots.max_price && s.price > slots.max_price) return false;
+    if (slots.size && !s.variants.some((v) => comparable(v.size) === comparable(slots.size))) return false;
+    return true;
+  });
+
+  const filledCount = Object.values(slots).filter((v) => v !== null).length;
+  let ghost = "";
+  const predictions = [];
+
+  if (filledCount >= 1 && filledCount < 4 && matching.length > 0) {
+    const sample = matching[0];
+    const parts = [];
+    if (!slots.category) parts.push(sample.category);
+    if (!slots.size && sample.variants[0]?.size) parts.push(`size ${sample.variants[0].size}`);
+    if (!slots.max_price) parts.push(`under ₹${Math.ceil((sample.price + 250) / 500) * 500}`);
+    if (parts.length) {
+      const sep = /\s$/.test(text) ? "" : " ";
+      ghost = sep + parts.slice(0, 2).join(", ");
+    }
+
+    // Build 2-3 "Did you mean…" options from top distinct matching facets
+    const seenPred = new Set();
+    for (const item of matching.slice(0, 12)) {
+      const addPart = !slots.category
+        ? item.category
+        : !slots.colour
+        ? `in ${item.colour}`
+        : !slots.brand
+        ? `by ${item.brand}`
+        : !slots.size && item.variants[0]?.size
+        ? `size ${item.variants[0].size}`
+        : `under ₹${Math.ceil((item.price + 200) / 500) * 500}`;
+      if (!seenPred.has(addPart)) {
+        seenPred.add(addPart);
+        predictions.push(addPart);
+      }
+      if (predictions.length >= 3) break;
+    }
+  }
+
+  state.agent.ghostSuffix = ghost;
+  if (ghostEl) {
+    ghostEl.innerHTML = ghost
+      ? `<span class="ghost-prefix">${escapeHTML(text)}</span><span class="ghost-suggestion">${escapeHTML(ghost)}</span>`
+      : "";
+    ghostEl.scrollTop = $("#request-input").scrollTop;
+  }
+  if (ghostHint) ghostHint.hidden = !ghost;
+
+  if (predStrip && predChips) {
+    if (predictions.length) {
+      predStrip.hidden = false;
+      predChips.innerHTML = predictions
+        .map((p) => `<button type="button" class="prediction-chip" data-prediction="${escapeHTML(p)}">+ ${escapeHTML(p)}</button>`)
+        .join("");
+    } else {
+      predStrip.hidden = true;
+      predChips.innerHTML = "";
+    }
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * Narrowing Meter (rolling numbers + funnel shrink) & Segmented Slots
+ * -------------------------------------------------------------------------- */
+
+function computeLocalNarrowing(slots) {
+  const total = state.styles.length || 416;
+  const trail = [total];
+  let pool = state.styles;
+  for (const field of ["category", "brand", "colour", "size", "max_price"]) {
+    const val = slots[field];
+    if (val === undefined || val === null || val === "") continue;
+    pool = pool.filter((s) => {
+      if (field === "max_price") return s.price <= Number(val);
+      if (field === "size") return s.variants.some((v) => comparable(v.size) === comparable(val));
+      return comparable(s[field]) === comparable(val);
+    });
+    trail.push(pool.length);
+  }
+  return { trail, topStyle: pool[0] || null };
+}
+
+function renderNarrowingMeter(trail = [416]) {
+  const trailEl = $("#narrowing-trail");
+  const barEl = $("#narrowing-bar");
+  if (!trailEl || !barEl) return;
+
+  const cleanTrail = trail.length ? trail : [state.styles.length || 416];
+  const finalCount = cleanTrail[cleanTrail.length - 1];
+  const total = cleanTrail[0] || 416;
+
+  if (cleanTrail.length === 1) {
+    trailEl.textContent = `${total} styles`;
+  } else {
+    const head = `${cleanTrail[0]} styles → `;
+    const rest = cleanTrail.slice(1, -1).map((n) => `${n} → `).join("");
+    const startVal = state.agent.lastNarrowingCount ?? total;
+    if (prefersReducedMotion() || startVal === finalCount) {
+      trailEl.textContent = `${head}${rest}${finalCount}`;
+    } else {
+      const t0 = performance.now();
+      const dur = 240;
+      const tick = (now) => {
+        const p = Math.min(1, (now - t0) / dur);
+        const eased = 1 - Math.pow(1 - p, 3);
+        const cur = Math.round(startVal + (finalCount - startVal) * eased);
+        trailEl.textContent = `${head}${rest}${cur}`;
+        if (p < 1) requestAnimationFrame(tick);
+      };
+      requestAnimationFrame(tick);
+    }
+  }
+  state.agent.lastNarrowingCount = finalCount;
+  const ratio = Math.max(0.04, Math.min(1, finalCount / Math.max(1, total)));
+  barEl.style.transform = `scaleX(${ratio})`;
+}
+
+function displaySlotValue(field, value) {
+  if (value === undefined || value === null || value === "") return "Not heard";
+  if (field === "max_price") return `≤ ${money(value)}`;
+  if (field === "category") return String(value).replace(/\b\w/g, (c) => c.toUpperCase());
+  return String(value);
+}
+
+function renderSlotChips(filters = {}, { unknownBrand = null, listening = false, conflictingField = null } = {}) {
+  let validCount = 0;
+  let conflictValueCount = 0;
+  FILTER_FIELDS.forEach(([field]) => {
+    const chip = $(`#reading-list .slot-chip[data-field="${field}"]`);
+    if (!chip) return;
+    const valEl = $(".slot-value", chip);
+    const iconEl = $(".slot-state-icon", chip);
+    const removeBtn = $(".slot-remove", chip);
+
+    const isUnknownBrand = field === "brand" && Boolean(unknownBrand);
+    const isConflict = isUnknownBrand || conflictingField === field;
+    const value = filters[field];
+    const hasValue = value !== undefined && value !== null && value !== "";
+    const filled = !isConflict && hasValue;
+    if (filled) validCount += 1;
+    else if (isConflict && hasValue) conflictValueCount += 1;
+
+    const prevText = valEl.textContent;
+    const prevFound = chip.classList.contains("is-found");
+    const nextText = isUnknownBrand ? `${unknownBrand} (?)` : displaySlotValue(field, value);
+
+    chip.classList.toggle("is-found", filled);
+    chip.classList.toggle("is-conflicting", isConflict);
+    chip.classList.toggle("is-listening", listening && !filled && !isConflict);
+    chip.classList.toggle("is-empty", !listening && !filled && !isConflict);
+
+    chip.classList.remove("is-newly-found", "is-conflict-shake");
+    if (filled && (!prevFound || prevText !== nextText)) {
+      void chip.offsetWidth;
+      chip.classList.add("is-newly-found");
+    } else if (isConflict) {
+      void chip.offsetWidth;
+      chip.classList.add("is-conflict-shake");
+    }
+
+    if (iconEl) {
+      iconEl.textContent = isConflict ? "?" : filled ? "✓" : "";
+    }
+    chip.title = isUnknownBrand ? `Brand: ${unknownBrand}, not in catalogue` : "";
+    valEl.textContent = nextText;
+    if (removeBtn) removeBtn.hidden = (!filled && !isConflict) || state.agent.running;
+  });
+
+  // 1.3 Progress bar strictly matches populated chips (0/5 = empty)
+  const count = validCount + conflictValueCount;
+  $("#reading-count").textContent = `${count} of 5`;
+  const mobileSlots = $("#mobile-focus-slots");
+  if (mobileSlots) mobileSlots.textContent = `${count} of 5 details`;
+
+  const segBar = $("#details-segments");
+  if (segBar) {
+    segBar.setAttribute("aria-valuenow", String(count));
+    $$(".detail-seg", segBar).forEach((seg, idx) => {
+      seg.classList.toggle("is-filled", idx < validCount);
+      seg.classList.toggle("is-conflict", idx >= validCount && idx < count);
+    });
+  }
+}
+
+/* --------------------------------------------------------------------------
+ * 5-Step Collapsible Agent Trace (4.3, 8.4)
+ * -------------------------------------------------------------------------- */
+
+function clearTraceTimers() {
+  state.agent.traceTimerIds.forEach((id) => window.clearTimeout(id));
+  state.agent.traceTimerIds = [];
+}
+
+function renderTrace(stepsData = [], summaryText = "Agent ready — awaiting your note") {
+  const summaryEl = $("#trace-summary-text");
+  const listEl = $("#trace-steps");
+  if (!summaryEl || !listEl) return;
+  summaryEl.textContent = summaryText;
+
+  if (!stepsData.length) return;
+  listEl.innerHTML = stepsData
+    .map(
+      (s, i) =>
+        `<li class="trace-step is-${escapeHTML(s.status || "pending")} is-revealing" style="--t-i:${i}" data-trace="${i + 1}">
+          <span class="trace-icon" aria-hidden="true"></span>
+          <span class="trace-text">${escapeHTML(s.text)}</span>
+        </li>`
+    )
+    .join("");
+}
+
+function animateCompletedTrace(data) {
+  clearTraceTimers();
+
+  const slotList = Object.entries(data.slots || {})
+    .filter(([, v]) => v !== null && v !== undefined && v !== "")
+    .map(([k, v]) => (k === "max_price" ? `≤₹${v}` : v))
+    .join(", ");
+
+  const finalVerb =
+    data.action === "commit"
+      ? `Chose ${data.chosen_id || "best match"}`
+      : data.action === "clarify"
+      ? "Asked 1 clarifying question"
+      : "Abstained honestly (not in catalogue)";
+
+  const finalStepStatus = data.action === "commit" && data.result_state === "confident_match" ? "done" : "warn";
+  const steps = [
+    { text: `Understood the request (${slotList || (data.unknown_brand ? `unknown: ${data.unknown_brand}` : "0 details")})`, status: "done" },
+    { text: `Searched catalogue (${data.searches || 1} search · ${state.styles.length || 416} styles · ${data.latency_ms || 4} ms)`, status: "done" },
+    { text: `Narrowed to ${data.candidates_count ?? (data.alternatives?.length || 0)} candidates`, status: "done" },
+    { text: data.unmet_fields?.length ? `Checked constraints (unmet: ${data.unmet_fields.join(", ")})` : "Checked constraints (all satisfied)", status: data.unmet_fields?.length ? "warn" : "done" },
+    { text: finalVerb, status: finalStepStatus },
+  ];
+
+  if (prefersReducedMotion()) {
+    renderTrace(steps, finalVerb);
+    return;
+  }
+
+  // Staggered spinner -> check reveal (100ms per step)
+  const initial = steps.map((s, idx) => ({ text: s.text, status: idx === 0 ? "active" : "pending" }));
+  renderTrace(initial, "Processing decision trace…");
+
+  steps.forEach((step, idx) => {
+    const tid = window.setTimeout(() => {
+      const rows = $$("#trace-steps .trace-step");
+      if (rows[idx]) {
+        rows[idx].className = `trace-step is-${step.status}`;
+      }
+      if (rows[idx + 1]) {
+        rows[idx + 1].className = "trace-step is-active";
+      }
+      if (idx === steps.length - 1) {
+        $("#trace-summary-text").textContent = `${finalVerb} · ${data.latency_ms || 4} ms`;
+      }
+    }, idx * 100 + 80);
+    state.agent.traceTimerIds.push(tid);
+  });
+}
+
+/* --------------------------------------------------------------------------
+ * 9-State Result Stage Renderer (1.1, 3.5, 5.1-5.8)
+ * -------------------------------------------------------------------------- */
+
+function buildWhyChecks(product, slots = {}, unmet = []) {
+  const labels = [
+    ["category", "Category", (v) => v],
+    ["colour", "Colour", (v) => v],
+    ["size", "Size", (v) => `Size ${v}`],
+    ["brand", "Brand", (v) => v],
+    ["max_price", "Budget", (v) => `≤ ${money(v)}`],
+  ];
+  return labels.map(([field, label, fmt]) => {
+    const wanted = slots[field];
+    if (wanted === undefined || wanted === null || wanted === "") {
+      return { label, text: "not specified", status: "optional" };
+    }
+    if (unmet.includes(field)) {
+      const actual = field === "max_price" ? `${money(product.price)} (₹${product.price - wanted} over)` : product[field] || "N/A";
+      return { label, text: actual, status: "missed" };
+    }
+    return { label, text: fmt(wanted), status: "matched" };
+  });
+}
+
+function renderAlternativesStrip(alternatives = [], heading = "Close alternatives") {
+  if (!alternatives.length) return "";
+  return `
+    <div class="alt-strip-wrap">
+      <p class="alt-strip-heading">${escapeHTML(heading)}</p>
+      <div class="alt-strip">
+        ${alternatives
+          .map((alt) => {
+            const sid = state.styles.find((s) => s.variants.some((v) => v.product_id === alt.product_id))?.id || alt.product_id;
+            return `
+              <article class="alt-mini-card">
+                ${productPictureHTML(alt, { width: 44, height: 55 })}
+                <div class="alt-mini-body">
+                  <h4>${escapeHTML(alt.title)}</h4>
+                  <div class="alt-mini-price">${money(alt.price)}</div>
+                  <p class="alt-mini-why" title="${escapeHTML(alt.match_note || "")}">${escapeHTML(alt.match_note || alt.brand)}</p>
+                  <div class="alt-mini-actions">
+                    <button type="button" class="alt-btn" data-action="details" data-style-id="${escapeHTML(sid)}" data-product-id="${escapeHTML(alt.product_id)}">View</button>
+                    <button type="button" class="alt-btn" data-action="agent-add" data-product-id="${escapeHTML(alt.product_id)}">Add</button>
+                  </div>
+                </div>
+              </article>`;
+          })
+          .join("")}
+      </div>
+    </div>`;
+}
+
+function renderFollowupAndFeedbackHTML() {
+  const vote = state.agent.feedbackVote;
+  return `
+    <div class="result-followup-row">
+      <form class="followup-form" id="followup-form">
+        <label class="visually-hidden" for="followup-input">Follow-up refinement</label>
+        <input id="followup-input" type="text" placeholder="Refine: e.g. make it cheaper, in black" autocomplete="off" />
+        <button type="submit">Refine</button>
+      </form>
+      <div class="feedback-group" role="group" aria-label="Rate this match">
+        <span class="feedback-label">Helpful?</span>
+        <button type="button" class="thumb-btn" data-feedback="up" aria-label="Thumbs up" aria-pressed="${vote === "up"}">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M7 10v12M15 5.88 14 10h5.83a2 2 0 0 1 1.92 2.56l-2.33 8A2 2 0 0 1 17.5 22H4a2 2 0 0 1-2-2v-8a2 2 0 0 1 2-2h2.76a2 2 0 0 0 1.79-1.11L12 2a3.13 3.13 0 0 1 3 3.88Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+        <button type="button" class="thumb-btn" data-feedback="down" aria-label="Thumbs down" aria-pressed="${vote === "down"}">
+          <svg viewBox="0 0 24 24" fill="none"><path d="M17 14V2M9 18.12 10 14H4.17a2 2 0 0 1-1.92-2.56l2.33-8A2 2 0 0 1 6.5 2H20a2 2 0 0 1 2 2v8a2 2 0 0 1-2 2h-2.76a2 2 0 0 0-1.79 1.11L12 22a3.13 3.13 0 0 1-3-3.88Z" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round"/></svg>
+        </button>
+      </div>
+    </div>
+    <div class="feedback-reasons" id="feedback-reasons" ${vote === "down" ? "" : "hidden"}>
+      <span class="feedback-label">What was off?</span>
+      <button type="button" class="reason-chip" data-fb-reason="Wrong brand">Wrong brand</button>
+      <button type="button" class="reason-chip" data-fb-reason="Too pricey">Too pricey</button>
+      <button type="button" class="reason-chip" data-fb-reason="Wrong size">Wrong size</button>
+    </div>`;
+}
+
+function renderResultStage(uiState, data = {}) {
+  const stage = $("#agent-match");
+  if (!stage) return;
+  state.agent.uiState = uiState;
+
+  stage.classList.remove("match-arrived");
+
+  if (uiState === "idle") {
+    stage.innerHTML = `
+      <div class="result-idle-card">
+        <span class="match-rule" aria-hidden="true"></span>
+        <div>
+          <p class="match-title">Start typing to watch the agent narrow down</p>
+          <p>As you type, recognized tokens light up, the candidate pool shrinks, and OnlySell commits only when confident.</p>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (uiState === "understanding" || uiState === "searching") {
+    stage.innerHTML = `
+      <div class="result-idle-card">
+        <span class="match-rule" aria-hidden="true"></span>
+        <div>
+          <p class="match-title">${uiState === "understanding" ? "Understanding your request…" : "Searching 416 styles…"}</p>
+          <p>Checking category, colour, size, brand, and ₹ budget constraints.</p>
+        </div>
+      </div>`;
+    return;
+  }
+
+  if (uiState === "error") {
+    stage.classList.add("match-arrived");
+    stage.innerHTML = `
+      <div class="result-error-card">
+        <h3>Unable to reach the agent</h3>
+        <p>${escapeHTML(data.errorMessage || "The service hit a temporary problem. Your request text is kept intact.")}</p>
+        <button type="button" class="button button-primary" id="retry-agent-btn">Retry</button>
+      </div>`;
+    $("#retry-agent-btn")?.addEventListener("click", () => runFullSubmit());
+    return;
+  }
+
+  if (uiState === "no_match") {
+    stage.classList.add("match-arrived");
+    const brandMsg = data.unknown_brand
+      ? `We don’t carry ${data.unknown_brand}.`
+      : "No item in our catalogue matches all of those constraints.";
+    const subMsg = data.unknown_brand
+      ? `Our catalogue stocks 18 house brands across 416 styles. We abstained instead of forcing a wrong match.`
+      : `Try relaxing or removing a detail chip above.`;
+    stage.innerHTML = `
+      <div class="result-nomatch-card">
+        <div class="agent-product-top">
+          <span class="conf-badge is-amber">Abstained · 0 wrong picks</span>
+          <span>${data.latency_ms ? `${data.latency_ms} ms` : ""}</span>
+        </div>
+        <h3>${escapeHTML(brandMsg)}</h3>
+        <p>${escapeHTML(subMsg)}</p>
+      </div>
+      ${renderAlternativesStrip(data.alternatives || [], "Closest in the catalogue:")}`;
+    return;
+  }
+
+  if (uiState === "needs_clarification") {
+    stage.classList.add("match-arrived");
+    const clar = data.clarification || {
+      field: "category",
+      question: "Which type of item would you like to see?",
+      options: ["running shoes", "sneakers", "sandals"],
+    };
+    stage.innerHTML = `
+      <div class="result-clarify-card">
+        <div class="agent-product-top">
+          <span class="conf-badge is-amber">Needs clarification</span>
+          <span>1 question to lock match</span>
+        </div>
+        <h3>${escapeHTML(clar.question)}</h3>
+        <p>Tap an option to keep your current details and narrow right to a match.</p>
+        <div class="clarify-options">
+          ${(clar.options || [])
+            .map((opt) => `<button type="button" class="clarify-chip" data-clarify-field="${escapeHTML(clar.field)}" data-clarify-val="${escapeHTML(opt)}">${escapeHTML(opt)}</button>`)
+            .join("")}
+        </div>
+      </div>
+      ${renderAlternativesStrip(data.alternatives || [], "Top candidates matching so far:")}`;
+    return;
+  }
+
+  // typing preview OR confident_match OR close_match
+  const product = data.product;
+  if (!product) {
+    renderResultStage("idle");
+    return;
+  }
+
+  const isPreview = uiState === "typing";
+  const isClose = uiState === "close_match";
+  const confPct = Math.round((Number(data.confidence) || (isClose ? 0.52 : 0.94)) * 100);
+  const r = 5.5;
+  const circ = 2 * Math.PI * r;
+  const dashOffset = circ * (1 - confPct / 100);
+
+  const badgeClass = isPreview ? "is-preview" : isClose ? "is-amber" : "";
+  const badgeText = isPreview
+    ? `Preview, not final · ${confPct}%`
+    : isClose
+    ? `Closest we found · ${confPct}%`
+    : `High confidence · ${confPct}%`;
+
+  const checks = buildWhyChecks(product, data.slots || state.agent.filters, data.unmet_fields || []);
+  const unmetBudget = (data.unmet_fields || []).includes("max_price") && data.slots?.max_price;
+  const tradeoffText = isClose
+    ? unmetBudget
+      ? `Under budget? No, ${money(product.price - data.slots.max_price)} over your ${money(data.slots.max_price)} limit`
+      : `Closest available fit — differs on ${(data.unmet_fields || []).join(", ") || "one detail"}`
+    : "";
+
+  const matchedStyle = state.styles.find((s) => s.variants.some((v) => v.product_id === product.product_id));
+  const pid = escapeHTML(product.product_id);
+
+  stage.classList.add("match-arrived");
+  stage.innerHTML = `
+    <article class="agent-product ${isPreview ? "is-preview" : ""} ${isClose ? "is-close-match" : ""}">
+      <div class="agent-product-media">
+        ${productPictureHTML(product, { eager: true, width: 120, height: 150 })}
+      </div>
+      <div class="agent-product-body">
+        <div class="agent-product-top">
+          <span class="conf-badge ${badgeClass}">
+            <svg class="conf-ring" viewBox="0 0 14 14" aria-hidden="true">
+              <circle class="ring-bg" cx="7" cy="7" r="${r}" />
+              <circle class="ring-fg" cx="7" cy="7" r="${r}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}" />
+            </svg>
+            <span>${escapeHTML(badgeText)}</span>
+          </span>
+          <span>${escapeHTML(product.brand)} · SKU ${pid}</span>
+        </div>
+
+        <h3>${escapeHTML(product.title)}</h3>
+
+        <div class="agent-product-price-row">
+          <strong>${money(product.price)}</strong>
+          <span class="chosen-size-pill">${product.size ? `Size ${escapeHTML(product.size)}` : "One size"}</span>
+          <span class="chosen-size-pill">${escapeHTML(product.colour)}</span>
+        </div>
+
+        ${tradeoffText ? `<p class="tradeoff-note">${escapeHTML(tradeoffText)}</p>` : ""}
+
+        <details class="why-details">
+          <summary>Why this matched (${checks.filter((c) => c.status === "matched").length} matched)</summary>
+          <ul class="why-matched-list">
+            ${checks
+              .map(
+                (c, i) =>
+                  `<li class="why-item ${c.status === "optional" ? "is-optional" : c.status === "missed" ? "is-missed" : ""}" style="--i:${i}">
+                    <span aria-hidden="true">${c.status === "matched" ? "✓" : c.status === "missed" ? "!" : "·"}</span>
+                    <span>${escapeHTML(c.label)}: ${escapeHTML(c.text)}</span>
+                  </li>`
+              )
+              .join("")}
+          </ul>
+        </details>
+
+        ${
+          isPreview
+            ? ""
+            : `<div class="agent-product-actions">
+                <button class="button button-dark" type="button" data-action="agent-add" data-product-id="${pid}">
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M6 8h12l1 12H5L6 8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 11v6M9 14h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
+                  <span>Add to shortlist</span>
+                </button>
+                <button class="button button-outline" type="button" data-action="see-similar" data-category="${escapeHTML(product.category)}">
+                  <span>See similar</span>
+                </button>
+                ${
+                  matchedStyle
+                    ? `<button class="button-ghost-link" type="button" data-action="details" data-style-id="${escapeHTML(matchedStyle.id)}" data-product-id="${pid}">Full details</button>`
+                    : ""
+                }
+              </div>`
+        }
+      </div>
+    </article>
+    ${isPreview ? "" : renderAlternativesStrip(data.alternatives || [])}
+    ${isPreview ? "" : renderFollowupAndFeedbackHTML()}`;
+}
+
+/* --------------------------------------------------------------------------
+ * Telemetry Inspector (4.4) & Live Session Evaluation Strip (6.1)
+ * -------------------------------------------------------------------------- */
+
+function updateTelemetryPanel(payload) {
+  state.agent.lastPayload = payload;
+  const metaEl = $("#agent-details-meta");
+  const jsonEl = $("#agent-details-json");
+  if (!metaEl || !jsonEl) return;
+
+  if (!payload) {
+    metaEl.textContent = "No run yet";
+    jsonEl.textContent = "{}";
+    return;
+  }
+
+  metaEl.innerHTML = `
+    <span>action: <strong>${escapeHTML(payload.action || "—")}</strong></span>
+    <span>confidence: <strong>${payload.confidence ?? "—"}</strong></span>
+    <span>searches: <strong>${payload.searches ?? 0}</strong></span>
+    <span>latency: <strong>${payload.latency_ms ?? 0} ms</strong></span>
+  `;
+
+  const displayObj = {
+    slots: payload.slots || payload.filters || {},
+    confidence: payload.confidence,
+    chosen_id: payload.chosen_id ?? null,
+    action: payload.action || "abstain",
+    query: payload.query || "",
+    candidates: (payload.candidates || []).map((c) => ({
+      id: c.product_id,
+      title: c.title,
+      price: c.price,
+      note: c.match_note || "top pick",
+    })),
+    reasons: payload.reasons || [],
+    latency_ms: payload.latency_ms || 0,
+    searches: payload.searches || 0,
+  };
+  jsonEl.textContent = JSON.stringify(displayObj, null, 2);
+}
+
+function updateEvalStrip(payload) {
+  if (payload) {
+    state.sessionStats.searches += Number(payload.searches || 1);
+    state.sessionStats.lastTimeMs = Number(payload.latency_ms || 1);
+    if (payload.action === "abstain") state.sessionStats.abstained += 1;
+  }
+  const strip = $("#eval-strip-stats");
+  if (!strip) return;
+  const { searches, lastTimeMs, wrongPicks, abstained } = state.sessionStats;
+  strip.innerHTML = `
+    <span>Searches: <strong>${searches}</strong></span>
+    <span aria-hidden="true">·</span>
+    <span>Time: <strong>${lastTimeMs !== null ? `${lastTimeMs} ms` : "—"}</strong></span>
+    <span aria-hidden="true">·</span>
+    <span>Wrong picks: <strong>${wrongPicks}</strong></span>
+    <span aria-hidden="true">·</span>
+    <span>Abstained: <strong>${abstained}</strong></span>
+  `;
+}
+
+/* --------------------------------------------------------------------------
+ * As-You-Type Keystroke Flow, Final Submit, Follow-ups & State Switcher
+ * -------------------------------------------------------------------------- */
+
+function updateWordCounts(text) {
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
+  const el = $("#input-word-count");
+  if (el) el.textContent = `${words.length} ${words.length === 1 ? "word" : "words"}`;
+  const clr = $("#clear-agent-input");
+  if (clr) clr.hidden = !String(text || "").length;
+}
+
+async function postAnticipate(payload, signal) {
+  const response = await fetch("/api/anticipate", {
+    method: "POST",
+    headers: { "Content-Type": "application/json" },
+    body: JSON.stringify(payload),
+    signal,
+  });
+  const data = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(data.error || "Could not complete that request.");
+  return data;
+}
+
+async function runLivePreview(text) {
+  if (state.agent.running) return;
+  const reqSeq = state.agent.requestSeq;
+  const trimmed = text.trim();
+  if (!trimmed) {
+    renderTokenHighlights("", []);
+    renderSlotChips({});
+    renderNarrowingMeter([state.styles.length || 416]);
+    computeGhostAndPredictions("", {}, null);
+    renderResultStage("idle");
+    renderTrace([{ text: "Understood the request", status: "pending" }, { text: "Searched catalogue (416 styles)", status: "pending" }, { text: "Narrowed candidates", status: "pending" }, { text: "Checked constraints", status: "pending" }, { text: "Decision pending", status: "pending" }], "Agent ready — awaiting your note");
+    return;
+  }
+
+  // Immediate local parse for instant token tinting, chips, funnel & ghost text
+  const local = analyzeTokensLocally(text);
+  renderTokenHighlights(text, local.spans);
+  computeGhostAndPredictions(text, local.slots, local.unknownBrand);
+  const { trail, topStyle } = computeLocalNarrowing(local.slots);
+  renderNarrowingMeter(trail);
+  renderSlotChips(local.slots, { unknownBrand: local.unknownBrand, listening: true });
+
+  // Cancel any stale in-flight request
+  if (state.agent.abortController) state.agent.abortController.abort();
+  const controller = new AbortController();
+  state.agent.abortController = controller;
+
+  const typingInd = $("#typing-indicator");
+  if (typingInd) typingInd.hidden = false;
+
+  try {
+    const res = await postAnticipate({ request: trimmed, mode: "preview" }, controller.signal);
+    if (controller.signal.aborted || state.agent.running || reqSeq !== state.agent.requestSeq) return;
+    const result = res.result || {};
+    state.agent.filters = result.slots || result.filters || local.slots;
+    state.agent.unknownBrand = result.unknown_brand || local.unknownBrand;
+
+    renderSlotChips(state.agent.filters, { unknownBrand: state.agent.unknownBrand, listening: false });
+    if (result.narrowing_counts?.length) renderNarrowingMeter(result.narrowing_counts);
+    updateTelemetryPanel(result);
+
+    if (result.unknown_brand) {
+      renderResultStage("no_match", result);
+      $("#trace-summary-text").textContent = `Unknown brand detected (${result.unknown_brand})`;
+    } else if (result.product && Number(result.confidence) >= 0.45 && result.action !== "clarify") {
+      renderResultStage("typing", result);
+      $("#trace-summary-text").textContent = `Previewing ${result.product.product_id} — press Enter or Find my match to confirm`;
+    } else if (topStyle && Object.values(local.slots).filter(Boolean).length >= 2) {
+      renderResultStage("typing", { product: topStyle, slots: local.slots, confidence: 0.55 });
+    } else {
+      renderResultStage("idle");
+      $("#trace-summary-text").textContent = "Listening — add another detail or press Find my match";
+    }
+  } catch (err) {
+    if (err.name === "AbortError") return;
+  } finally {
+    if (typingInd && !controller.signal.aborted) typingInd.hidden = true;
+  }
+}
+
+async function runFullSubmit({ preserveAdjustments = false, baseFilters = null, overrideText = null } = {}) {
+  const input = $("#request-input");
+  const errorEl = $("#request-error");
+  const wrap = $("#note-field-group");
+  const request = (overrideText ?? input.value).trim();
+
+  window.clearTimeout(state.agent.debounceTimer);
+  window.clearInterval(state.agent.typingSimTimer);
+  state.agent.requestSeq += 1;
+  const devSel = $("#dev-state-switcher");
+  if (devSel) devSel.value = "";
+
+  if (!request) {
+    wrap.classList.add("is-invalid");
+    wrap.classList.remove("is-shaking");
+    void wrap.offsetWidth;
+    wrap.classList.add("is-shaking");
+    errorEl.textContent = "Add a word or two — for example, a category, colour, size, or budget.";
+    errorEl.hidden = false;
+    input.focus();
+    return;
+  }
+
+  wrap.classList.remove("is-invalid");
+  errorEl.hidden = true;
+  errorEl.textContent = "";
+
+  if (state.agent.abortController) state.agent.abortController.abort();
+  const controller = new AbortController();
+  state.agent.abortController = controller;
+
+  if (baseFilters) {
+    state.agent.activeBaseFilters = { ...baseFilters };
+  } else if (!preserveAdjustments) {
+    state.agent.activeBaseFilters = null;
+  }
+
+  state.agent.running = true;
+  state.agent.feedbackVote = null;
+  const btn = $("#run-agent");
+  btn.disabled = true;
+  btn.classList.add("is-loading");
+  $("#run-label").textContent = "Matching…";
+  $("#typing-indicator").hidden = false;
+  $("#ghost-overlay").innerHTML = "";
+  $("#ghost-hint").hidden = true;
+  $("#prediction-strip").hidden = true;
+
+  renderResultStage("understanding");
+  const tStart = performance.now();
+
+  try {
+    const payload = {
+      request,
+      mode: "final",
+      overrides: preserveAdjustments && Object.keys(state.agent.overrides).length ? state.agent.overrides : undefined,
+      removed_fields: preserveAdjustments && state.agent.removedFields.length ? state.agent.removedFields : undefined,
+      base_filters: baseFilters || undefined,
+    };
+    const res = await postAnticipate(payload, controller.signal);
+    const result = res.result || {};
+    result.latency_ms = result.latency_ms || Math.round(performance.now() - tStart);
+
+    state.agent.filters = result.slots || result.filters || {};
+    if (baseFilters) state.agent.activeBaseFilters = { ...state.agent.filters };
+    state.agent.unknownBrand = result.unknown_brand || null;
+    state.agent.fuzzyCorrections = result.fuzzy_corrections || {};
+
+    const local = analyzeTokensLocally(input.value);
+    renderTokenHighlights(input.value, local.spans);
+    renderSlotChips(state.agent.filters, {
+      unknownBrand: state.agent.unknownBrand,
+      listening: false,
+      conflictingField: result.unmet_fields?.[0] || null,
+    });
+    if (result.narrowing_counts?.length) renderNarrowingMeter(result.narrowing_counts);
+
+    animateCompletedTrace(result);
+    renderResultStage(result.result_state || "no_match", result);
+    updateTelemetryPanel(result);
+    updateEvalStrip(result);
+
+    btn.classList.remove("is-loading");
+    btn.classList.add("is-success");
+    $("#run-label").textContent = "Matched";
+    window.setTimeout(() => {
+      btn.classList.remove("is-success");
+      $("#run-label").textContent = "Find my match";
+    }, 900);
+  } catch (err) {
+    if (err.name === "AbortError") return;
+    renderResultStage("error", { errorMessage: err.message });
+    updateTelemetryPanel({ action: "error", error: err.message });
+  } finally {
+    state.agent.running = false;
+    btn.disabled = false;
+    btn.classList.remove("is-loading");
+    $("#typing-indicator").hidden = true;
+  }
+}
+
+function typePromptAndRun(text) {
+  window.clearTimeout(state.agent.debounceTimer);
+  window.clearInterval(state.agent.typingSimTimer);
+  const input = $("#request-input");
+  state.agent.overrides = {};
+  state.agent.removedFields = [];
+  state.agent.activeBaseFilters = null;
+  $("#dev-state-switcher").value = "";
+
+  if (prefersReducedMotion()) {
+    input.value = text;
+    updateWordCounts(text);
+    const local = analyzeTokensLocally(text);
+    renderTokenHighlights(text, local.spans);
+    runFullSubmit();
+    return;
+  }
+
+  input.value = "";
+  let idx = 0;
+  state.agent.typingSimTimer = window.setInterval(() => {
+    idx += 1;
+    const slice = text.slice(0, idx);
+    input.value = slice;
+    updateWordCounts(slice);
+    const local = analyzeTokensLocally(slice);
+    renderTokenHighlights(slice, local.spans);
+    renderSlotChips(local.slots, { unknownBrand: local.unknownBrand, listening: true });
+    if (idx >= text.length) {
+      window.clearInterval(state.agent.typingSimTimer);
+      runFullSubmit();
+    }
+  }, 18);
+}
+
+/* --------------------------------------------------------------------------
+ * Slot Chip Editor & Removal
+ * -------------------------------------------------------------------------- */
+
+function closeSlotEditor() {
+  const editor = $("#slot-editor");
+  if (!editor) return;
+  editor.hidden = true;
+  state.agent.editingField = null;
+  $$("[data-slot-edit]").forEach((b) => b.setAttribute("aria-expanded", "false"));
+}
+
+function removeHeardSlot(field) {
+  if (state.agent.running) return;
+  delete state.agent.overrides[field];
+  if (!state.agent.removedFields.includes(field)) state.agent.removedFields.push(field);
+  if (state.agent.activeBaseFilters && field in state.agent.activeBaseFilters) {
+    delete state.agent.activeBaseFilters[field];
+  }
+  if (field === "brand") state.agent.unknownBrand = null;
+  closeSlotEditor();
+  runFullSubmit({ preserveAdjustments: true, baseFilters: state.agent.activeBaseFilters });
+}
+
+function openSlotEditor(field) {
+  if (state.agent.running) return;
+  const editor = $("#slot-editor");
+  const controls = $("#slot-editor-controls");
+  const label = $("#slot-editor-label");
+  if (!editor || !controls || !label) return;
+
+  state.agent.editingField = field;
+  $$("[data-slot-edit]").forEach((b) => b.setAttribute("aria-expanded", String(b.dataset.slotEdit === field)));
+
+  const current = state.agent.filters[field] ?? "";
+  const titles = {
+    category: "Edit category",
+    colour: "Edit colour",
+    size: "Edit size",
+    brand: "Edit brand",
+    max_price: "Edit maximum budget (₹)",
+  };
+  label.textContent = titles[field] || "Edit detail";
+
+  if (field === "max_price") {
+    controls.innerHTML = `
+      <input id="slot-editor-control" type="number" min="${state.minPrice}" max="${state.maxPrice}" step="50" value="${escapeHTML(current || 2500)}" />
+      <button class="button button-dark" type="button" id="slot-apply-btn">Apply</button>
+      <button class="button button-outline" type="button" id="slot-clear-btn">Clear</button>
+    `;
+  } else {
+    const vocabMap = {
+      category: state.categories.map((c) => c.name || c),
+      colour: state.colours,
+      size: state.sizes,
+      brand: state.brands,
+    };
+    const opts = (vocabMap[field] || [])
+      .map((opt) => `<option value="${escapeHTML(opt)}" ${comparable(opt) === comparable(current) ? "selected" : ""}>${escapeHTML(opt)}</option>`)
+      .join("");
+    controls.innerHTML = `
+      <select id="slot-editor-control">
+        <option value="">Any ${escapeHTML(field)}</option>
+        ${opts}
+      </select>
+      <button class="button button-dark" type="button" id="slot-apply-btn">Apply</button>
+      <button class="button button-outline" type="button" id="slot-clear-btn">Clear</button>
+    `;
+  }
+
+  editor.hidden = false;
+  $("#slot-editor-control")?.focus();
+
+  $("#slot-apply-btn").addEventListener("click", () => {
+    const val = $("#slot-editor-control").value.trim();
+    if (!val) removeHeardSlot(field);
+    else {
+      state.agent.removedFields = state.agent.removedFields.filter((f) => f !== field);
+      state.agent.overrides[field] = field === "max_price" ? Number(val) : val;
+      closeSlotEditor();
+      runFullSubmit({ preserveAdjustments: true, baseFilters: state.agent.activeBaseFilters });
+    }
+  });
+
+  $("#slot-clear-btn").addEventListener("click", () => removeHeardSlot(field));
+}
+
+/* --------------------------------------------------------------------------
+ * Catalogue, Filters, Bag Drawer & Modals (Preserved)
  * -------------------------------------------------------------------------- */
 
 function initDemoBanner() {
@@ -250,9 +1501,7 @@ function initDemoBanner() {
   const btn = $("#dismiss-demo-banner");
   if (!banner || !btn) return;
   try {
-    if (sessionStorage.getItem(STORAGE_BANNER_KEY) === "1") {
-      banner.hidden = true;
-    }
+    if (sessionStorage.getItem(STORAGE_BANNER_KEY) === "1") banner.hidden = true;
   } catch (_e) {}
   btn.addEventListener("click", () => {
     banner.hidden = true;
@@ -266,175 +1515,78 @@ function initScrollBehaviors() {
   const header = $("#top");
   const sentinel = $("#header-sentinel");
   if (header && sentinel && "IntersectionObserver" in window) {
-    const headerObs = new IntersectionObserver(
-      (entries) => {
-        header.classList.toggle("is-scrolled", !entries[0].isIntersecting);
-      },
-      { threshold: 0 }
-    );
-    headerObs.observe(sentinel);
+    new IntersectionObserver((entries) => header.classList.toggle("is-scrolled", !entries[0].isIntersecting), { threshold: 0 }).observe(sentinel);
   }
 
-  // Scroll-spy for primary nav links
   const navLinks = $$(".primary-nav a[data-nav]");
-  const sections = navLinks
-    .map((link) => ({ link, el: document.getElementById(link.dataset.nav) }))
-    .filter((item) => item.el);
-
+  const sections = navLinks.map((link) => ({ link, el: document.getElementById(link.dataset.nav) })).filter((i) => i.el);
   if (sections.length && "IntersectionObserver" in window) {
     const visibleMap = new Map();
     const spyObs = new IntersectionObserver(
       (entries) => {
-        entries.forEach((entry) => {
-          visibleMap.set(entry.target.id, entry.isIntersecting ? entry.intersectionRatio : 0);
-        });
-        let bestId = "";
-        let bestRatio = 0;
+        entries.forEach((e) => visibleMap.set(e.target.id, e.isIntersecting ? e.intersectionRatio : 0));
+        let bestId = "ask";
+        let bestR = 0;
         sections.forEach(({ el }) => {
           const r = visibleMap.get(el.id) || 0;
-          if (r > bestRatio) {
-            bestRatio = r;
+          if (r > bestR) {
+            bestR = r;
             bestId = el.id;
           }
         });
-        navLinks.forEach((link) => {
-          const active = link.dataset.nav === bestId;
-          link.classList.toggle("is-active", active);
-          if (active) link.setAttribute("aria-current", "location");
-          else link.removeAttribute("aria-current");
-        });
+        navLinks.forEach((link) => link.classList.toggle("is-active", link.dataset.nav === bestId));
       },
-      { rootMargin: "-25% 0px -55% 0px", threshold: [0, 0.2, 0.5] }
+      { rootMargin: "-20% 0px -60% 0px", threshold: [0, 0.2, 0.5] }
     );
     sections.forEach(({ el }) => spyObs.observe(el));
   }
 
-  // Floating mobile CTA (past hero, hidden when #ask or #footer visible) + Back to top (1.5 screens)
-  const floatingBtn = $("#floating-match-btn");
   const backToTop = $("#back-to-top");
-  const hero = $("#hero");
-  const askSection = $("#ask");
-  const footer = $("#footer");
-
-  let heroPast = false;
-  let askVisible = false;
-  let footerVisible = false;
-
-  const updateFloating = () => {
-    if (floatingBtn) {
-      floatingBtn.classList.toggle("is-visible", heroPast && !askVisible && !footerVisible);
-    }
-    if (backToTop) {
-      backToTop.classList.toggle("is-visible", window.scrollY > window.innerHeight * 1.5);
-    }
+  const updateMobileFocusBar = () => {
+    const bar = $("#mobile-focus-bar");
+    if (!bar) return;
+    const isMobile = window.innerWidth <= 820;
+    const runBtn = $("#run-agent");
+    const pastSubmit = runBtn ? runBtn.getBoundingClientRect().bottom < 72 : window.scrollY > 280;
+    const show = isMobile && (state.agent.inputFocused || pastSubmit);
+    bar.hidden = !show;
+    bar.classList.toggle("is-visible", show);
   };
+  state.agent.updateMobileFocusBar = updateMobileFocusBar;
 
-  if ("IntersectionObserver" in window && hero && askSection) {
-    const heroObs = new IntersectionObserver(
-      (entries) => {
-        heroPast = !entries[0].isIntersecting && entries[0].boundingClientRect.top < 0;
-        updateFloating();
-      },
-      { threshold: 0 }
-    );
-    const askObs = new IntersectionObserver(
-      (entries) => {
-        askVisible = entries[0].isIntersecting;
-        updateFloating();
-      },
-      { threshold: 0.1 }
-    );
-    heroObs.observe(hero);
-    askObs.observe(askSection);
-    if (footer) {
-      const footerObs = new IntersectionObserver(
-        (entries) => {
-          footerVisible = entries[0].isIntersecting;
-          updateFloating();
-        },
-        { threshold: 0.05 }
-      );
-      footerObs.observe(footer);
-    }
-  }
-
-  window.addEventListener("scroll", updateFloating, { passive: true });
-  backToTop?.addEventListener("click", () => {
-    window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" });
-  });
-}
-
-function runStatsCountUp() {
-  const facts = $("#store-facts");
-  if (!facts) return;
-  const items = $$("dt[data-target]", facts);
-  const renderStatic = () => {
-    items.forEach((dt) => {
-      dt.textContent = Number(dt.dataset.target || 0).toLocaleString("en-IN");
-    });
-  };
-  if (prefersReducedMotion() || !("IntersectionObserver" in window)) {
-    renderStatic();
-    return;
-  }
-  let started = false;
-  const obs = new IntersectionObserver(
-    (entries) => {
-      if (!entries[0].isIntersecting || started) return;
-      started = true;
-      obs.disconnect();
-      const duration = 680;
-      const startTime = performance.now();
-      const step = (now) => {
-        const progress = Math.min(1, (now - startTime) / duration);
-        const eased = 1 - Math.pow(1 - progress, 3);
-        items.forEach((dt) => {
-          const target = Number(dt.dataset.target || 0);
-          dt.textContent = Math.round(target * eased).toLocaleString("en-IN");
-        });
-        if (progress < 1) requestAnimationFrame(step);
-        else renderStatic();
-      };
-      requestAnimationFrame(step);
+  window.addEventListener(
+    "scroll",
+    () => {
+      if (backToTop) backToTop.classList.toggle("is-visible", window.scrollY > window.innerHeight * 1.5);
+      updateMobileFocusBar();
     },
-    { threshold: 0.3 }
+    { passive: true }
   );
-  obs.observe(facts);
+  window.addEventListener("resize", updateMobileFocusBar, { passive: true });
+  updateMobileFocusBar();
+  backToTop?.addEventListener("click", () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" }));
 }
-
-/* --------------------------------------------------------------------------
- * Facets, Colour Dropdown, Mobile Filter Sheet & Active Chips
- * -------------------------------------------------------------------------- */
 
 function populateSelect(select, values, label) {
   if (!select) return;
   const current = select.value;
   select.replaceChildren(new Option(`All ${label}`, ""));
-  values.forEach((value) => select.add(new Option(value, value)));
+  values.forEach((v) => select.add(new Option(v, v)));
   if (values.includes(current)) select.value = current;
 }
 
 function renderCategories() {
-  const categoryCounts = new Map();
-  state.styles.forEach((s) => categoryCounts.set(s.category, (categoryCounts.get(s.category) || 0) + 1));
-  const categories = [...categoryCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
-
-  $("#category-list").innerHTML = categories
-    .map(([name]) => `<a href="#shop" data-category="${escapeHTML(name)}">${escapeHTML(name)}</a>`)
-    .join("");
-
-  $("#category-chips").innerHTML = categories
-    .map(
-      ([name, count]) =>
-        `<button type="button" data-category="${escapeHTML(name)}" aria-pressed="false">${escapeHTML(name)} <span>${count}</span></button>`
-    )
-    .join("");
-
-  const catDt = $("#category-count");
-  if (catDt) {
-    catDt.dataset.target = String(categories.length);
-    catDt.textContent = String(categories.length);
+  const counts = new Map();
+  state.styles.forEach((s) => counts.set(s.category, (counts.get(s.category) || 0) + 1));
+  const categories = [...counts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const chipsEl = $("#category-chips");
+  if (chipsEl) {
+    chipsEl.innerHTML = categories
+      .map(([name, count]) => `<button type="button" data-category="${escapeHTML(name)}" aria-pressed="false">${escapeHTML(name)} <span>${count}</span></button>`)
+      .join("");
   }
+  const catCount = $("#category-count");
+  if (catCount) catCount.textContent = String(categories.length);
 }
 
 function renderColourDropdown() {
@@ -442,25 +1594,26 @@ function renderColourDropdown() {
   const mobileSwatches = $("#mobile-colour-swatches");
   if (!popover) return;
   const allBtn = `<button type="button" role="option" class="colour-option ${!state.filters.colour ? "is-selected" : ""}" data-colour-pick="" aria-selected="${!state.filters.colour}"><span>All colours</span></button>`;
-  const colourOpts = state.colours
-    .map((colour) => {
-      const hex = COLOR_SWATCHES[colour.toLowerCase()] || "#777";
-      const selected = comparable(state.filters.colour) === comparable(colour);
-      return `<button type="button" role="option" class="colour-option ${selected ? "is-selected" : ""}" data-colour-pick="${escapeHTML(colour)}" aria-selected="${selected}"><span class="colour-dot" style="--swatch:${hex}" aria-hidden="true"></span><span>${escapeHTML(colour)}</span></button>`;
-    })
-    .join("");
-  popover.innerHTML = allBtn + colourOpts;
-
-  if (mobileSwatches) {
-    const mobileAll = `<button type="button" class="mobile-swatch-btn ${!state.filters.colour ? "is-active" : ""}" data-mobile-colour="">All</button>`;
-    const mobileOpts = state.colours
-      .map((colour) => {
-        const hex = COLOR_SWATCHES[colour.toLowerCase()] || "#777";
-        const selected = comparable(state.filters.colour) === comparable(colour);
-        return `<button type="button" class="mobile-swatch-btn ${selected ? "is-active" : ""}" data-mobile-colour="${escapeHTML(colour)}"><span class="colour-dot" style="--swatch:${hex}" aria-hidden="true"></span><span>${escapeHTML(colour)}</span></button>`;
+  popover.innerHTML =
+    allBtn +
+    state.colours
+      .map((c) => {
+        const hex = COLOR_SWATCHES[c.toLowerCase()] || "#777";
+        const sel = comparable(state.filters.colour) === comparable(c);
+        return `<button type="button" role="option" class="colour-option ${sel ? "is-selected" : ""}" data-colour-pick="${escapeHTML(c)}" aria-selected="${sel}"><span class="colour-dot" style="--swatch:${hex}" aria-hidden="true"></span><span>${escapeHTML(c)}</span></button>`;
       })
       .join("");
-    mobileSwatches.innerHTML = mobileAll + mobileOpts;
+
+  if (mobileSwatches) {
+    mobileSwatches.innerHTML =
+      `<button type="button" class="mobile-swatch-btn ${!state.filters.colour ? "is-active" : ""}" data-mobile-colour="">All</button>` +
+      state.colours
+        .map((c) => {
+          const hex = COLOR_SWATCHES[c.toLowerCase()] || "#777";
+          const sel = comparable(state.filters.colour) === comparable(c);
+          return `<button type="button" class="mobile-swatch-btn ${sel ? "is-active" : ""}" data-mobile-colour="${escapeHTML(c)}"><span class="colour-dot" style="--swatch:${hex}" aria-hidden="true"></span><span>${escapeHTML(c)}</span></button>`;
+        })
+        .join("");
   }
 }
 
@@ -468,20 +1621,15 @@ function syncColourTrigger() {
   const valueEl = $("#colour-dropdown-value");
   const dotEl = $("#colour-trigger-dot");
   if (!valueEl || !dotEl) return;
-  const colour = state.filters.colour;
-  if (!colour) {
+  const c = state.filters.colour;
+  if (!c) {
     valueEl.textContent = "All colours";
     dotEl.hidden = true;
   } else {
-    valueEl.textContent = colour;
-    dotEl.style.setProperty("--swatch", COLOR_SWATCHES[colour.toLowerCase()] || "#777");
+    valueEl.textContent = c;
+    dotEl.style.setProperty("--swatch", COLOR_SWATCHES[c.toLowerCase()] || "#777");
     dotEl.hidden = false;
   }
-  $$("[data-colour-pick]").forEach((btn) => {
-    const selected = comparable(btn.dataset.colourPick) === comparable(colour);
-    btn.classList.toggle("is-selected", selected);
-    btn.setAttribute("aria-selected", String(selected));
-  });
 }
 
 function populateFacets() {
@@ -523,134 +1671,93 @@ function renderActiveFilters() {
   if (size) chips.push({ key: "size", label: `Size: ${size}` });
   if (maxPrice < state.maxPrice) chips.push({ key: "maxPrice", label: `Up to ${money(maxPrice)}` });
 
-  const nonCatCount = [brand, colour, size, maxPrice < state.maxPrice ? 1 : 0].filter(Boolean).length;
+  const nonCat = [brand, colour, size, maxPrice < state.maxPrice ? 1 : 0].filter(Boolean).length;
   if (mobileBadge) {
-    mobileBadge.textContent = String(nonCatCount);
-    mobileBadge.hidden = nonCatCount === 0;
+    mobileBadge.textContent = String(nonCat);
+    mobileBadge.hidden = nonCat === 0;
   }
-
   if (!chips.length) {
     container.hidden = true;
     container.innerHTML = "";
     return;
   }
-
   container.hidden = false;
   container.innerHTML =
     chips
       .map(
         (c) =>
-          `<button type="button" class="active-filter-chip" data-clear-filter="${escapeHTML(c.key)}" aria-label="Remove ${escapeHTML(c.label)}">
+          `<button type="button" class="active-filter-chip" data-clear-filter="${escapeHTML(c.key)}">
             ${c.swatch ? `<span class="colour-dot" style="--swatch:${c.swatch}" aria-hidden="true"></span>` : ""}
             <span>${escapeHTML(c.label)}</span>
             <span aria-hidden="true">×</span>
           </button>`
       )
-      .join("") +
-    `<button type="button" class="button-ghost-link" id="inline-clear-all">Clear all</button>`;
+      .join("") + `<button type="button" class="button-ghost-link" id="inline-clear-all">Clear all</button>`;
 }
 
-/* --------------------------------------------------------------------------
- * Catalogue Filtering, Cards & Inline Size Picker
- * -------------------------------------------------------------------------- */
-
 function getMatchingVariants(style) {
-  return style.variants.filter((product) => {
-    if (state.filters.size && product.size !== state.filters.size) return false;
-    if (Number(product.price) > state.filters.maxPrice) return false;
+  return style.variants.filter((p) => {
+    if (state.filters.size && p.size !== state.filters.size) return false;
+    if (Number(p.price) > state.filters.maxPrice) return false;
     return true;
   });
 }
 
 function getVisibleStyles() {
-  const query = comparable(state.filters.query);
-  const styles = state.styles.filter((style) => {
-    if (state.filters.category && comparable(style.category) !== comparable(state.filters.category)) return false;
-    if (state.filters.brand && comparable(style.brand) !== comparable(state.filters.brand)) return false;
-    if (state.filters.colour && comparable(style.colour) !== comparable(state.filters.colour)) return false;
-    if (!getMatchingVariants(style).length) return false;
-    if (!query) return true;
-    const searchable = comparable([style.title, style.brand, style.category, style.colour, style.description].join(" "));
-    return searchable.includes(query);
+  const q = comparable(state.filters.query);
+  const styles = state.styles.filter((s) => {
+    if (state.filters.category && comparable(s.category) !== comparable(state.filters.category)) return false;
+    if (state.filters.brand && comparable(s.brand) !== comparable(state.filters.brand)) return false;
+    if (state.filters.colour && comparable(s.colour) !== comparable(state.filters.colour)) return false;
+    if (!getMatchingVariants(s).length) return false;
+    if (!q) return true;
+    return comparable([s.title, s.brand, s.category, s.colour, s.description].join(" ")).includes(q);
   });
-
-  if (state.filters.sort === "price-low") {
-    styles.sort((a, b) => a.price - b.price || a.title.localeCompare(b.title));
-  } else if (state.filters.sort === "price-high") {
-    styles.sort((a, b) => b.price - a.price || a.title.localeCompare(b.title));
-  } else if (state.filters.sort === "name") {
-    styles.sort((a, b) => a.title.localeCompare(b.title) || a.brand.localeCompare(b.brand));
-  }
+  if (state.filters.sort === "price-low") styles.sort((a, b) => a.price - b.price || a.title.localeCompare(b.title));
+  else if (state.filters.sort === "price-high") styles.sort((a, b) => b.price - a.price || a.title.localeCompare(b.title));
+  else if (state.filters.sort === "name") styles.sort((a, b) => a.title.localeCompare(b.title) || a.brand.localeCompare(b.brand));
   return styles;
 }
 
 function productCard(style, index) {
   const variants = getMatchingVariants(style);
-  const preselectedId = state.selectedCardSize.get(style.id);
-  const activeVariant =
-    variants.find((v) => v.product_id === preselectedId) || variants[0] || style.variants[0];
-  const hasMultipleSizes = variants.length > 1;
-  const isInlineOpen = state.inlineSizeOpenId === style.id;
+  const preId = state.selectedCardSize.get(style.id);
+  const activeVar = variants.find((v) => v.product_id === preId) || variants[0] || style.variants[0];
+  const multi = variants.length > 1;
+  const openInline = state.inlineSizeOpenId === style.id;
   const swatch = COLOR_SWATCHES[String(style.colour).toLowerCase()] || "#777";
 
-  const sizeChipsHTML =
+  const sizeChips =
     variants.length === 1 && !variants[0].size
       ? `<span class="size-chip size-chip-static">One size</span>`
       : variants
           .slice(0, 6)
           .map((v) => {
-            const selected = preselectedId === v.product_id;
-            return `<button type="button" class="size-chip ${selected ? "is-selected" : ""}" data-action="card-size-pick" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(v.product_id)}" aria-pressed="${selected}">${escapeHTML(v.size || "Std")}</button>`;
+            const sel = preId === v.product_id;
+            return `<button type="button" class="size-chip ${sel ? "is-selected" : ""}" data-action="card-size-pick" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(v.product_id)}" aria-pressed="${sel}">${escapeHTML(v.size || "Std")}</button>`;
           })
           .join("");
 
-  const inlinePanelHTML = hasMultipleSizes
-    ? `<div class="inline-size-panel" ${isInlineOpen ? "" : "hidden"}>
-        <div class="inline-size-header">
-          <span>Choose a size</span>
-          <button type="button" class="inline-size-close" data-action="close-inline-size" aria-label="Cancel size selection">Cancel</button>
-        </div>
-        <div class="size-chips-row">
-          ${variants
-            .map((v) => {
-              const selected = activeVariant.product_id === v.product_id;
-              return `<button type="button" class="size-chip ${selected ? "is-selected" : ""}" data-action="card-size-pick" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(v.product_id)}" aria-pressed="${selected}">${escapeHTML(v.size || "Std")}</button>`;
-            })
-            .join("")}
-        </div>
-        <button type="button" class="inline-size-confirm" data-action="confirm-inline-add" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(activeVariant.product_id)}">
-          Add size ${escapeHTML(activeVariant.size || "Std")} to bag
-        </button>
+  const inlinePanel = multi
+    ? `<div class="inline-size-panel" ${openInline ? "" : "hidden"}>
+        <div class="inline-size-header"><span>Choose a size</span><button type="button" class="inline-size-close" data-action="close-inline-size">Cancel</button></div>
+        <div class="size-chips-row">${variants.map((v) => `<button type="button" class="size-chip ${activeVar.product_id === v.product_id ? "is-selected" : ""}" data-action="card-size-pick" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(v.product_id)}">${escapeHTML(v.size || "Std")}</button>`).join("")}</div>
+        <button type="button" class="inline-size-confirm" data-action="confirm-inline-add" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(activeVar.product_id)}">Add size ${escapeHTML(activeVar.size || "Std")} to bag</button>
       </div>`
     : "";
 
-  const quickLabel = hasMultipleSizes && !preselectedId ? "Quick add · Size" : "Add to bag";
-
   return `<article class="product-card" style="--card-delay:${Math.min(index % PAGE_SIZE, 10) * 32}ms" data-style-id="${escapeHTML(style.id)}">
     <div class="product-media">
-      <button type="button" class="product-media-btn" data-action="details" data-style-id="${escapeHTML(style.id)}" aria-label="Inspect ${escapeHTML(style.title)}">
-        ${productPictureHTML(style, { eager: index < 4 })}
-      </button>
-      <span class="card-colour-badge">
-        <span class="colour-dot" style="--swatch:${swatch}" aria-hidden="true"></span>
-        <span>${escapeHTML(style.colour)}</span>
-      </span>
-      <div class="quick-add-wrap">
-        <button class="quick-add-btn" type="button" data-action="quick-add" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(activeVariant.product_id)}">${quickLabel}</button>
-      </div>
+      <button type="button" class="product-media-btn" data-action="details" data-style-id="${escapeHTML(style.id)}" aria-label="Inspect ${escapeHTML(style.title)}">${productPictureHTML(style, { eager: index < 4 })}</button>
+      <span class="card-colour-badge"><span class="colour-dot" style="--swatch:${swatch}" aria-hidden="true"></span><span>${escapeHTML(style.colour)}</span></span>
+      <div class="quick-add-wrap"><button class="quick-add-btn" type="button" data-action="quick-add" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(activeVar.product_id)}">${multi && !preId ? "Quick add · Size" : "Add to bag"}</button></div>
     </div>
     <div class="product-card-info">
-      <div class="product-meta">
-        <span>${escapeHTML(style.brand)}</span>
-        <span>${escapeHTML(style.category)}</span>
-      </div>
+      <div class="product-meta"><span>${escapeHTML(style.brand)}</span><span>${escapeHTML(style.category)}</span></div>
       <h3><button type="button" data-action="details" data-style-id="${escapeHTML(style.id)}">${escapeHTML(style.title)}</button></h3>
-      <div class="size-chips-row" role="group" aria-label="Available sizes">${sizeChipsHTML}</div>
-      ${inlinePanelHTML}
-      <div class="product-card-footer">
-        <strong>${money(style.price)}</strong>
-        <button type="button" class="inspect-link" data-action="details" data-style-id="${escapeHTML(style.id)}">Details</button>
-      </div>
+      <div class="size-chips-row" role="group" aria-label="Available sizes">${sizeChips}</div>
+      ${inlinePanel}
+      <div class="product-card-footer"><strong>${money(style.price)}</strong><button type="button" class="inspect-link" data-action="details" data-style-id="${escapeHTML(style.id)}">Details</button></div>
     </div>
   </article>`;
 }
@@ -661,17 +1768,14 @@ function renderShop() {
   const grid = $("#product-grid");
   grid.innerHTML = shown.map(productCard).join("");
   grid.setAttribute("aria-busy", "false");
-
-  const resultsText = visible.length
+  $("#results-count").textContent = visible.length
     ? `Showing ${shown.length} of ${visible.length.toLocaleString("en-IN")} styles`
     : "Showing 0 styles";
-  $("#results-count").textContent = resultsText;
-
   $("#empty-results").hidden = visible.length > 0;
-  const loadMoreBtn = $("#load-more");
   const remaining = Math.max(0, visible.length - shown.length);
-  loadMoreBtn.hidden = remaining === 0;
-  loadMoreBtn.textContent = `Load more (${Math.min(PAGE_SIZE, remaining)} of ${remaining} remaining)`;
+  const lm = $("#load-more");
+  lm.hidden = remaining === 0;
+  lm.textContent = `Load more (${Math.min(PAGE_SIZE, remaining)} of ${remaining} remaining)`;
 
   $$("[data-category]").forEach((btn) => {
     const active = comparable(btn.dataset.category) === comparable(state.filters.category);
@@ -680,21 +1784,12 @@ function renderShop() {
       btn.setAttribute("aria-pressed", String(active));
     }
   });
-
   syncColourTrigger();
   renderActiveFilters();
 }
 
 function clearFilters() {
-  state.filters = {
-    category: "",
-    brand: "",
-    colour: "",
-    size: "",
-    query: "",
-    maxPrice: state.maxPrice,
-    sort: "catalogue",
-  };
+  state.filters = { category: "", brand: "", colour: "", size: "", query: "", maxPrice: state.maxPrice, sort: "catalogue" };
   state.visibleCount = PAGE_SIZE;
   state.inlineSizeOpenId = null;
   $("#shop-search").value = "";
@@ -708,134 +1803,83 @@ function clearFilters() {
   renderShop();
 }
 
-/* --------------------------------------------------------------------------
- * Detail Dialog & Bag Drawer (Focus Trap, Fly-to-Bag, LocalStorage)
- * -------------------------------------------------------------------------- */
-
-function sizeOptions(style, selectedId) {
-  return style.variants
-    .map((v) => {
-      const label = v.size ? `Size ${escapeHTML(v.size)}` : "One size";
-      const dupes = style.variants.filter((o) => o.size === v.size).length > 1;
-      const text = dupes ? `${label} · ${escapeHTML(v.product_id)}` : label;
-      return `<option value="${escapeHTML(v.product_id)}" ${v.product_id === selectedId ? "selected" : ""}>${text}</option>`;
-    })
-    .join("");
-}
-
 function openDialog(dialog, trigger = null) {
   if (!dialog || dialog.open) return;
   state.lastDialogTrigger = trigger || document.activeElement;
   dialog.showModal();
-  const closeBtn = $("[data-close-dialog]", dialog);
-  if (closeBtn) closeBtn.focus();
+  $("[data-close-dialog]", dialog)?.focus();
 }
 
 function setupDialogFocusTrap(dialog) {
   dialog.addEventListener("close", () => {
-    if (state.lastDialogTrigger && typeof state.lastDialogTrigger.focus === "function") {
+    if (state.lastDialogTrigger?.focus) {
       state.lastDialogTrigger.focus();
       state.lastDialogTrigger = null;
     }
   });
-  dialog.addEventListener("click", (event) => {
-    if (event.target === dialog) dialog.close();
-  });
-  dialog.addEventListener("keydown", (event) => {
-    if (event.key !== "Tab" || !dialog.open) return;
-    const focusables = $$(
-      'a[href], button:not([disabled]), input:not([disabled]), select:not([disabled]), textarea:not([disabled]), [tabindex]:not([tabindex="-1"])',
-      dialog
-    ).filter((el) => el.offsetParent !== null);
-    if (!focusables.length) return;
-    const first = focusables[0];
-    const last = focusables[focusables.length - 1];
-    if (event.shiftKey && document.activeElement === first) {
-      event.preventDefault();
-      last.focus();
-    } else if (!event.shiftKey && document.activeElement === last) {
-      event.preventDefault();
-      first.focus();
-    }
+  dialog.addEventListener("click", (e) => {
+    if (e.target === dialog) dialog.close();
   });
 }
 
 function openDetails(styleId, preferredProductId = "", triggerEl = null) {
   const style = state.stylesById.get(styleId);
   if (!style) return;
-  const variant =
-    style.variants.find((item) => item.product_id === preferredProductId) ||
-    getMatchingVariants(style)[0] ||
-    style.variants[0];
-
+  const variant = style.variants.find((i) => i.product_id === preferredProductId) || getMatchingVariants(style)[0] || style.variants[0];
   const dialog = $("#detail-dialog");
+  const opts = style.variants
+    .map((v) => `<option value="${escapeHTML(v.product_id)}" ${v.product_id === variant.product_id ? "selected" : ""}>${v.size ? `Size ${escapeHTML(v.size)}` : "One size"}</option>`)
+    .join("");
   dialog.innerHTML = `
     <div class="dialog-head">
-      <div>
-        <p class="section-eyebrow">${escapeHTML(style.brand)} · ${escapeHTML(style.category)}</p>
-        <h2 id="detail-title">${escapeHTML(style.title)}</h2>
-      </div>
-      <button class="icon-button" type="button" data-close-dialog aria-label="Close product details">
-        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-          <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-        </svg>
-      </button>
+      <div><p class="section-eyebrow">${escapeHTML(style.brand)} · ${escapeHTML(style.category)}</p><h2 id="detail-title">${escapeHTML(style.title)}</h2></div>
+      <button class="icon-button" type="button" data-close-dialog aria-label="Close product details"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
     </div>
     <div class="detail-content">
       <div class="detail-media">${productPictureHTML(style, { eager: true })}</div>
       <div class="detail-info">
         <strong class="detail-price">${money(style.price)}</strong>
         <p class="detail-description">${escapeHTML(style.description)}</p>
-        <dl class="detail-attributes">
-          <dt>Colour</dt><dd>${escapeHTML(style.colour)}</dd>
-          <dt>Available sizes</dt><dd>${style.variants.length}</dd>
-          <dt>Catalogue ID</dt><dd id="detail-product-id">${escapeHTML(variant.product_id)}</dd>
-        </dl>
+        <dl class="detail-attributes"><dt>Colour</dt><dd>${escapeHTML(style.colour)}</dd><dt>Available sizes</dt><dd>${style.variants.length}</dd><dt>Catalogue ID</dt><dd id="detail-product-id">${escapeHTML(variant.product_id)}</dd></dl>
         <label class="detail-size-label" for="detail-size">Choose a size</label>
-        <select class="detail-size-select" id="detail-size">${sizeOptions(style, variant.product_id)}</select>
-        <button class="button button-dark button-primary detail-add" type="button" data-action="detail-add">
-          <span>Add to bag</span>
-          <span class="btn-arrow" aria-hidden="true">↗</span>
-        </button>
+        <select class="detail-size-select" id="detail-size">${opts}</select>
+        <button class="button button-dark button-primary detail-add" type="button" data-action="detail-add"><span>Add to bag</span></button>
         <p class="detail-note">Prices, sizes, and product IDs match our live catalogue.</p>
       </div>
-    </div>
-  `;
-  const sizeSelect = $("#detail-size", dialog);
-  sizeSelect?.addEventListener("change", () => {
-    $("#detail-product-id", dialog).textContent = sizeSelect.value;
+    </div>`;
+  $("#detail-size", dialog)?.addEventListener("change", (e) => {
+    $("#detail-product-id", dialog).textContent = e.target.value;
   });
   openDialog(dialog, triggerEl);
 }
 
-function toast(message) {
-  const item = $("#toast");
-  if (!item) return;
-  item.textContent = message;
-  item.classList.add("is-visible");
+function toast(msg) {
+  const el = $("#toast");
+  if (!el) return;
+  el.textContent = msg;
+  el.classList.add("is-visible");
   window.clearTimeout(state.toastTimer);
-  state.toastTimer = window.setTimeout(() => item.classList.remove("is-visible"), 2400);
+  state.toastTimer = window.setTimeout(() => el.classList.remove("is-visible"), 2400);
 }
 
 function flyToBag(sourceEl, product) {
   if (prefersReducedMotion() || !sourceEl) return;
   const bagBtn = $("#open-bag");
   if (!bagBtn) return;
-  const srcRect = sourceEl.getBoundingClientRect();
-  const dstRect = bagBtn.getBoundingClientRect();
-  if (!srcRect.width || !dstRect.width) return;
+  const sRect = sourceEl.getBoundingClientRect();
+  const dRect = bagBtn.getBoundingClientRect();
+  if (!sRect.width || !dRect.width) return;
 
   const img = document.createElement("img");
   img.className = "fly-thumb";
   img.src = `${photoBaseForProduct(product.category, product.product_id)}.webp`;
   img.alt = "";
-  img.style.left = `${srcRect.left + srcRect.width / 2 - 24}px`;
-  img.style.top = `${srcRect.top + srcRect.height / 2 - 30}px`;
+  img.style.left = `${sRect.left + sRect.width / 2 - 24}px`;
+  img.style.top = `${sRect.top + sRect.height / 2 - 30}px`;
   document.body.appendChild(img);
 
-  const dx = dstRect.left + dstRect.width / 2 - (srcRect.left + srcRect.width / 2);
-  const dy = dstRect.top + dstRect.height / 2 - (srcRect.top + srcRect.height / 2);
-
+  const dx = dRect.left + dRect.width / 2 - (sRect.left + sRect.width / 2);
+  const dy = dRect.top + dRect.height / 2 - (sRect.top + sRect.height / 2);
   requestAnimationFrame(() => {
     img.style.transform = `translate(${dx}px, ${dy}px) scale(0.28)`;
     img.style.opacity = "0";
@@ -845,11 +1889,8 @@ function flyToBag(sourceEl, product) {
 
 function loadCart() {
   try {
-    const raw = localStorage.getItem(STORAGE_BAG_KEY) || "[]";
-    const parsed = JSON.parse(raw);
-    return Array.isArray(parsed)
-      ? parsed.filter((item) => item && typeof item.id === "string" && Number.isInteger(item.quantity) && item.quantity > 0)
-      : [];
+    const parsed = JSON.parse(localStorage.getItem(STORAGE_BAG_KEY) || "[]");
+    return Array.isArray(parsed) ? parsed.filter((i) => i && typeof i.id === "string" && Number.isInteger(i.quantity) && i.quantity > 0) : [];
   } catch (_e) {
     return [];
   }
@@ -864,68 +1905,58 @@ function saveCart() {
 function addToBag(productId, triggerBtn = null) {
   const product = state.productById.get(productId);
   if (!product) return;
-  const existing = state.cart.find((item) => item.id === productId);
+  const existing = state.cart.find((i) => i.id === productId);
   if (existing) existing.quantity += 1;
   else state.cart.push({ id: productId, quantity: 1 });
-
   saveCart();
   renderBag();
 
-  const countBadge = $("#bag-count");
-  countBadge.classList.remove("is-popped");
-  void countBadge.offsetWidth;
-  countBadge.classList.add("is-popped");
+  const badge = $("#bag-count");
+  badge.classList.remove("is-popped");
+  void badge.offsetWidth;
+  badge.classList.add("is-popped");
 
   if (triggerBtn) {
-    const cardMedia = triggerBtn.closest(".product-card, .agent-product, .alt-card")?.querySelector("img") || triggerBtn;
-    flyToBag(cardMedia, product);
+    const media = triggerBtn.closest(".product-card, .agent-product, .alt-mini-card")?.querySelector("img") || triggerBtn;
+    flyToBag(media, product);
     if (!triggerBtn.classList.contains("detail-add")) {
-      const origHTML = triggerBtn.innerHTML;
+      const orig = triggerBtn.innerHTML;
       triggerBtn.classList.add("is-added");
       triggerBtn.textContent = "Added ✓";
       window.setTimeout(() => {
         if (document.body.contains(triggerBtn)) {
           triggerBtn.classList.remove("is-added");
-          triggerBtn.innerHTML = origHTML;
+          triggerBtn.innerHTML = orig;
         }
       }, 1500);
     }
   }
-
   toast(`${product.title} added to your bag`);
 }
 
 function renderBag() {
-  const totalCount = state.cart.reduce((sum, item) => sum + item.quantity, 0);
+  const totalCount = state.cart.reduce((s, i) => s + i.quantity, 0);
   const badge = $("#bag-count");
   badge.textContent = String(totalCount);
   badge.dataset.count = String(totalCount);
   badge.classList.toggle("has-items", totalCount > 0);
   $("#open-bag")?.setAttribute("aria-label", `Open bag, ${totalCount} ${totalCount === 1 ? "item" : "items"}`);
 
-  const validItems = state.cart
-    .map((item) => ({ ...item, product: state.productById.get(item.id) }))
-    .filter((item) => item.product);
-
-  if (validItems.length !== state.cart.length) {
-    state.cart = validItems.map(({ id, quantity }) => ({ id, quantity }));
-    saveCart();
-  }
-
-  const total = validItems.reduce((sum, item) => sum + Number(item.product.price) * item.quantity, 0);
-  $("#bag-items").innerHTML = validItems
+  const valid = state.cart.map((i) => ({ ...i, product: state.productById.get(i.id) })).filter((i) => i.product);
+  const total = valid.reduce((s, i) => s + Number(i.product.price) * i.quantity, 0);
+  $("#bag-items").innerHTML = valid
     .map(
       ({ product, quantity }) => `
-      <article class="bag-item" data-cart-id="${escapeHTML(product.product_id)}">
+      <article class="bag-item">
         ${productPictureHTML(product, { width: 72, height: 90 })}
         <div class="bag-item-info">
           <p>${escapeHTML(product.brand)} · ${escapeHTML(product.category)}</p>
           <h3>${escapeHTML(product.title)}</h3>
           <span>${product.size ? `Size ${escapeHTML(product.size)}` : "One size"} · ${escapeHTML(product.colour)}</span>
           <div class="bag-item-controls">
-            <button class="quantity-button" type="button" data-action="quantity-down" data-product-id="${escapeHTML(product.product_id)}" aria-label="Decrease quantity of ${escapeHTML(product.title)}">−</button>
-            <span class="quantity-number" aria-live="polite">${quantity}</span>
-            <button class="quantity-button" type="button" data-action="quantity-up" data-product-id="${escapeHTML(product.product_id)}" aria-label="Increase quantity of ${escapeHTML(product.title)}">+</button>
+            <button class="quantity-button" type="button" data-action="quantity-down" data-product-id="${escapeHTML(product.product_id)}" aria-label="Decrease quantity">−</button>
+            <span class="quantity-number">${quantity}</span>
+            <button class="quantity-button" type="button" data-action="quantity-up" data-product-id="${escapeHTML(product.product_id)}" aria-label="Increase quantity">+</button>
             <button class="remove-item" type="button" data-action="remove" data-product-id="${escapeHTML(product.product_id)}">Remove</button>
           </div>
         </div>
@@ -933,519 +1964,421 @@ function renderBag() {
       </article>`
     )
     .join("");
-
-  $("#bag-empty").hidden = validItems.length > 0;
-  $("#bag-summary").hidden = validItems.length === 0;
+  $("#bag-empty").hidden = valid.length > 0;
+  $("#bag-summary").hidden = valid.length === 0;
   $("#bag-total").textContent = money(total);
-  if (!validItems.length) $("#checkout-notice").hidden = true;
 }
 
 function handleCartAction(action, productId) {
-  const item = state.cart.find((entry) => entry.id === productId);
+  const item = state.cart.find((e) => e.id === productId);
   if (!item) return;
   if (action === "quantity-up") item.quantity += 1;
   if (action === "quantity-down") item.quantity = Math.max(1, item.quantity - 1);
-  if (action === "remove") state.cart = state.cart.filter((entry) => entry.id !== productId);
+  if (action === "remove") state.cart = state.cart.filter((e) => e.id !== productId);
   saveCart();
   renderBag();
 }
 
 /* --------------------------------------------------------------------------
- * Matchmaker Agent Streaming, Slot Editing & Runner-up Alternatives
+ * Event Wiring
  * -------------------------------------------------------------------------- */
 
-function updateWordCounts(text) {
-  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
-  const label = `${words.length} ${words.length === 1 ? "word" : "words"}`;
-  const inputCount = $("#input-word-count");
-  if (inputCount) inputCount.textContent = label;
-  if (!state.agent.running && !state.agent.finished) {
-    const streamCount = $("#stream-count");
-    if (streamCount) streamCount.textContent = label;
-  }
-}
+function bindEvents() {
+  initDemoBanner();
+  initScrollBehaviors();
 
-function displaySlotValue(field, value) {
-  if (value === undefined || value === null || value === "") return "Not heard yet";
-  if (field === "max_price") return `Up to ${money(value)}`;
-  if (field === "category") return String(value).replace(/\b\w/g, (c) => c.toUpperCase());
-  return String(value);
-}
+  const input = $("#request-input");
 
-function renderStream() {
-  const tape = $("#stream-tape");
-  if (!state.agent.index) {
-    tape.innerHTML = `<span class="stream-placeholder">Your note will show here as it arrives.</span>`;
-  } else {
-    tape.innerHTML = state.agent.tokens
-      .slice(0, state.agent.index)
-      .map(
-        (word, idx) =>
-          `<span class="word-token ${idx === state.agent.index - 1 && !state.agent.finished ? "is-current" : ""}">${escapeHTML(word)}</span>${idx === state.agent.index - 1 ? "" : " "}`
-      )
-      .join("")
-      .trim();
-  }
-  const shownWords = state.agent.index;
-  $("#stream-count").textContent = `${shownWords} ${shownWords === 1 ? "word" : "words"}`;
-  const progress = state.agent.tokens.length ? state.agent.index / state.agent.tokens.length : 0;
-  $("#agent-progress-bar").style.transform = `scaleX(${progress})`;
-}
-
-function renderAgentFilters(filters = {}) {
-  let count = 0;
-  FILTER_FIELDS.forEach(([field]) => {
-    const chip = $(`#reading-list .slot-chip[data-field="${field}"]`);
-    if (!chip) return;
-    const valEl = $(".slot-value", chip);
-    const removeBtn = $(".slot-remove", chip);
-    const value = filters[field];
-    const filled = value !== undefined && value !== null && value !== "";
-    if (filled) count += 1;
-
-    const prevFilled = chip.classList.contains("is-found");
-    const nextText = displaySlotValue(field, value);
-    const changed = filled && (!prevFilled || valEl.textContent !== nextText);
-
-    chip.classList.toggle("is-found", filled);
-    chip.classList.toggle("is-listening", state.agent.running && !filled);
-    chip.classList.toggle("is-empty", !state.agent.running && !filled);
-    chip.classList.remove("is-newly-found");
-    if (changed) {
-      void chip.offsetWidth;
-      chip.classList.add("is-newly-found");
+  // Restore Agent details dev preference safely
+  try {
+    if (localStorage.getItem(STORAGE_DEV_DETAILS_KEY) === "1") {
+      $("#agent-details-toggle")?.setAttribute("aria-pressed", "true");
+      $("#agent-details-panel").hidden = false;
+      $("#state-switcher-wrap").hidden = false;
     }
-    valEl.textContent = nextText;
-    if (removeBtn) removeBtn.hidden = !filled || state.agent.running;
+  } catch (_e) {}
+
+  $("#agent-details-toggle")?.addEventListener("click", (e) => {
+    const btn = e.currentTarget;
+    const next = btn.getAttribute("aria-pressed") !== "true";
+    btn.setAttribute("aria-pressed", String(next));
+    $("#agent-details-panel").hidden = !next;
+    $("#state-switcher-wrap").hidden = !next;
+    try {
+      localStorage.setItem(STORAGE_DEV_DETAILS_KEY, next ? "1" : "0");
+    } catch (_e) {}
   });
 
-  $("#reading-count").textContent = `${count} of 5`;
-  $("#details-progress-fill").style.transform = `scaleX(${count / 5})`;
-  $("#details-progress").setAttribute("aria-valuenow", String(count));
-}
+  $("#copy-json-btn")?.addEventListener("click", async (e) => {
+    const txt = $("#agent-details-json").textContent;
+    try {
+      await navigator.clipboard.writeText(txt);
+      e.currentTarget.querySelector("span").textContent = "Copied";
+      window.setTimeout(() => {
+        e.currentTarget.querySelector("span").textContent = "Copy";
+      }, 1400);
+    } catch (_e) {}
+  });
 
-function buildWhyMatched(product, filters) {
-  const checks = [];
-  const labelMap = [
-    ["category", "Category", (v) => String(v)],
-    ["colour", "Colour", (v) => String(v)],
-    ["size", "Size", (v) => `Size ${v}`],
-    ["brand", "Brand", (v) => String(v)],
-    ["max_price", "Budget", (v) => `≤ ${money(v)}`],
-  ];
-  labelMap.forEach(([field, label, fmt]) => {
-    const wanted = filters[field];
-    if (wanted === undefined || wanted === null || wanted === "") return;
-    const fits =
-      field === "max_price"
-        ? Number(product.price) <= Number(wanted)
-        : comparable(product[field]) === comparable(wanted);
-    checks.push({
-      label,
-      detail: fmt(wanted),
-      fits,
+  // Dev/jury state switcher previewing all 8+ result states
+  $("#dev-state-switcher")?.addEventListener("change", (e) => {
+    const key = e.target.value;
+    if (!key) {
+      runLivePreview(input.value);
+      return;
+    }
+    const mock = MOCK_STATES[key];
+    if (!mock) return;
+    input.value = mock.text || "";
+    updateWordCounts(input.value);
+    const local = analyzeTokensLocally(input.value);
+    renderTokenHighlights(input.value, local.spans);
+    renderSlotChips(mock.slots || {}, {
+      unknownBrand: mock.unknown_brand || null,
+      listening: key === "understanding" || key === "searching",
+      conflictingField: mock.unmet_fields?.[0] || null,
     });
-  });
-  return checks;
-}
-
-function renderAlternatives(alternatives = [], filters = {}) {
-  const box = $("#agent-alternatives");
-  if (!box) return;
-  if (!alternatives.length) {
-    box.hidden = true;
-    box.innerHTML = "";
-    return;
-  }
-  const hasClose = alternatives.some((a) => a.match_type === "close");
-  const expanded = state.agent.alternativesExpanded || hasClose;
-  state.agent.alternativesExpanded = expanded;
-
-  box.hidden = false;
-  box.innerHTML = `
-    <button type="button" class="alternatives-toggle" id="toggle-alternatives" aria-expanded="${expanded}">
-      <span>Close alternatives (${alternatives.length})</span>
-      <span>${expanded ? "Hide" : "Show options"}</span>
-    </button>
-    <div class="alternatives-list" id="alternatives-list" ${expanded ? "" : "hidden"}>
-      ${alternatives
-        .map(
-          (alt) => `
-          <article class="alt-card">
-            ${productPictureHTML(alt, { width: 52, height: 65 })}
-            <div class="alt-card-info">
-              <h4>${escapeHTML(alt.title)}</h4>
-              <div class="alt-card-meta">
-                <strong>${money(alt.price)}</strong>
-                <span>·</span>
-                <span>${alt.size ? `Size ${escapeHTML(alt.size)}` : "One size"}</span>
-                <span>·</span>
-                <span>${escapeHTML(alt.match_note || alt.brand)}</span>
-              </div>
-            </div>
-            <div class="alt-card-actions">
-              <button type="button" class="alt-btn" data-action="details" data-style-id="${escapeHTML(state.styles.find((s) => s.variants.some((v) => v.product_id === alt.product_id))?.id || alt.product_id)}" data-product-id="${escapeHTML(alt.product_id)}">View</button>
-              <button type="button" class="alt-btn" data-action="agent-add" data-product-id="${escapeHTML(alt.product_id)}">Add</button>
-            </div>
-          </article>`
-        )
-        .join("")}
-    </div>
-  `;
-}
-
-function renderAgentMatch(data) {
-  const product = data.product;
-  const container = $("#agent-match");
-  const liveCard = $("#agent-live-card");
-  liveCard?.classList.toggle("has-recommendation", Boolean(product));
-
-  if (!product) {
-    container.dataset.recommendedId = "";
-    container.classList.remove("match-arrived");
-    container.innerHTML = `
-      <div class="match-empty">
-        <span class="match-rule" aria-hidden="true"></span>
-        <div>
-          <p class="match-title">${data.finished ? "No exact catalogue match" : "Your match will appear here"}</p>
-          <p>${data.finished ? "Try removing or relaxing one of the heard details above." : "We’ll show the photo, price, chosen size, and why it fits."}</p>
-        </div>
-      </div>`;
-    renderAlternatives([]);
-    return;
-  }
-
-  const productId = escapeHTML(product.product_id);
-  const status = data.finished
-    ? "Best match"
-    : `Early match · word ${data.events?.find((e) => e.product_id === data.commit_id)?.word ?? data.word_count}`;
-  const isNewMatch = container.dataset.recommendedId !== product.product_id;
-  container.classList.toggle("match-arrived", isNewMatch);
-
-  const checks = buildWhyMatched(product, data.filters || {});
-  const whyHTML = checks.length
-    ? `<p class="why-matched-title">Why this matched</p>
-       <ul class="why-matched-list">
-         ${checks
-           .map(
-             (c, i) =>
-               `<li class="why-item ${c.fits ? "" : "is-missed"}" style="--i:${i}">
-                  <span aria-hidden="true">${c.fits ? "✓" : "○"}</span>
-                  <span>${escapeHTML(c.label)}: ${escapeHTML(c.detail)}</span>
-                </li>`
-           )
-           .join("")}
-       </ul>`
-    : "";
-
-  const matchedStyle = state.styles.find((s) => s.variants.some((v) => v.product_id === product.product_id));
-
-  container.innerHTML = `
-    <article class="agent-product">
-      <div class="agent-product-media">
-        ${productPictureHTML(product, { eager: true, width: 160, height: 200 })}
-      </div>
-      <div class="agent-product-body">
-        <div class="agent-product-top">
-          <span class="match-badge">${escapeHTML(status)}</span>
-          <span>${escapeHTML(product.brand)} · ${productId}</span>
-        </div>
-        <h3>${escapeHTML(product.title)}</h3>
-        <div class="agent-product-price-row">
-          <strong>${money(product.price)}</strong>
-          <span class="chosen-size-pill">${product.size ? `Size ${escapeHTML(product.size)}` : "One size"}</span>
-          <span class="chosen-size-pill">${escapeHTML(product.colour)}</span>
-        </div>
-        ${whyHTML}
-        <div class="agent-product-actions">
-          <button class="button button-dark button-primary" type="button" data-action="agent-add" data-product-id="${productId}">
-            <span>Add to bag</span>
-            <span class="btn-arrow" aria-hidden="true">↗</span>
-          </button>
-          <button class="button button-outline button-sweep" type="button" data-action="see-similar" data-category="${escapeHTML(product.category)}" data-colour="${escapeHTML(product.colour)}">
-            <span>See similar</span>
-          </button>
-          ${matchedStyle ? `<button class="button-ghost-link" type="button" data-action="details" data-style-id="${escapeHTML(matchedStyle.id)}" data-product-id="${productId}">Full details</button>` : ""}
-        </div>
-      </div>
-    </article>`;
-
-  container.dataset.recommendedId = product.product_id;
-  if (data.finished) {
-    renderAlternatives(data.alternatives || [], data.filters || {});
-  }
-}
-
-function renderAgentSnapshot(data) {
-  if (data.filters) {
-    state.agent.filters = data.filters;
-    renderAgentFilters(data.filters);
-  }
-  if (data.commit_id && !state.agent.earlyId) {
-    state.agent.earlyId = data.commit_id;
-    state.agent.earlyWord = data.events?.find((e) => e.product_id === data.commit_id)?.word ?? data.word_count;
-  }
-  renderAgentMatch(data);
-}
-
-function closeSlotEditor() {
-  const editor = $("#slot-editor");
-  if (!editor) return;
-  editor.hidden = true;
-  state.agent.editingField = null;
-  $$("[data-slot-edit]").forEach((btn) => btn.setAttribute("aria-expanded", "false"));
-}
-
-function openSlotEditor(field) {
-  if (state.agent.running) return;
-  const editor = $("#slot-editor");
-  const controls = $("#slot-editor-controls");
-  const label = $("#slot-editor-label");
-  if (!editor || !controls || !label) return;
-
-  state.agent.editingField = field;
-  $$("[data-slot-edit]").forEach((btn) =>
-    btn.setAttribute("aria-expanded", String(btn.dataset.slotEdit === field))
-  );
-
-  const current = state.agent.filters[field] ?? "";
-  const fieldTitles = {
-    category: "Edit category",
-    colour: "Edit colour",
-    size: "Edit size",
-    brand: "Edit brand",
-    max_price: "Edit maximum budget (₹)",
-  };
-  label.textContent = fieldTitles[field] || "Edit detail";
-
-  if (field === "max_price") {
-    controls.innerHTML = `
-      <input id="slot-editor-control" type="number" min="${state.minPrice}" max="${state.maxPrice}" step="50" value="${escapeHTML(current || 2500)}" />
-      <button class="button button-dark" type="button" id="slot-apply-btn">Apply &amp; re-run</button>
-      <button class="button button-outline" type="button" id="slot-clear-btn">Clear</button>
-    `;
-  } else {
-    const vocabMap = {
-      category: state.categories.map((c) => c.name || c),
-      colour: state.colours,
-      size: state.sizes,
-      brand: state.brands,
-    };
-    const options = (vocabMap[field] || [])
-      .map((opt) => {
-        const selected = comparable(opt) === comparable(current) ? "selected" : "";
-        return `<option value="${escapeHTML(opt)}" ${selected}>${escapeHTML(opt)}</option>`;
-      })
-      .join("");
-    controls.innerHTML = `
-      <select id="slot-editor-control">
-        <option value="">Any ${escapeHTML(field)}</option>
-        ${options}
-      </select>
-      <button class="button button-dark" type="button" id="slot-apply-btn">Apply &amp; re-run</button>
-      <button class="button button-outline" type="button" id="slot-clear-btn">Clear</button>
-    `;
-  }
-
-  editor.hidden = false;
-  $("#slot-editor-control")?.focus();
-
-  $("#slot-apply-btn").addEventListener("click", () => {
-    const val = $("#slot-editor-control").value.trim();
-    if (!val) {
-      removeHeardSlot(field);
-    } else {
-      state.agent.removedFields = state.agent.removedFields.filter((f) => f !== field);
-      state.agent.overrides[field] = field === "max_price" ? Number(val) : val;
-      closeSlotEditor();
-      triggerAgentRun({ preserveAdjustments: true });
+    renderNarrowingMeter(mock.narrowing_counts || [416]);
+    renderResultStage(key, mock);
+    if (["confident_match", "close_match", "needs_clarification", "no_match"].includes(key)) {
+      animateCompletedTrace(mock);
+      updateTelemetryPanel(mock);
     }
   });
 
-  $("#slot-clear-btn").addEventListener("click", () => {
-    closeSlotEditor();
-    removeHeardSlot(field);
+  // Hard cases menu
+  $("#hard-cases-btn")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const menu = $("#hard-cases-menu");
+    const open = menu.hidden;
+    menu.hidden = !open;
+    e.currentTarget.setAttribute("aria-expanded", String(open));
   });
-}
 
-function removeHeardSlot(field) {
-  if (state.agent.running) return;
-  delete state.agent.overrides[field];
-  if (!state.agent.removedFields.includes(field)) {
-    state.agent.removedFields.push(field);
-  }
-  closeSlotEditor();
-  triggerAgentRun({ preserveAdjustments: true });
-}
-
-function resetAgent({ keepInput = true, clearOverrides = true } = {}) {
-  if (clearOverrides) {
+  // Keystroke predictive understanding (120ms debounce)
+  input.addEventListener("input", () => {
+    $("#dev-state-switcher").value = "";
+    $("#note-field-group").classList.remove("is-invalid");
+    $("#request-error").hidden = true;
     state.agent.overrides = {};
     state.agent.removedFields = [];
-  }
-  state.agent.running = false;
-  state.agent.sessionId = null;
-  state.agent.tokens = [];
-  state.agent.index = 0;
-  state.agent.filters = {};
-  state.agent.earlyId = null;
-  state.agent.earlyWord = null;
-  state.agent.finished = false;
-  state.agent.alternatives = [];
-  state.agent.alternativesExpanded = false;
-  closeSlotEditor();
+    state.agent.activeBaseFilters = null;
+    updateWordCounts(input.value);
 
-  const btn = $("#run-agent");
-  btn.disabled = false;
-  btn.classList.remove("is-loading", "is-success");
-  $("#run-label").textContent = "Find my match";
-  $("#request-input").disabled = false;
-  $("#load-sample").disabled = false;
-  $("#stream-status").textContent = keepInput ? "Ready when you are" : "Example loaded";
-  $("#agent-feedback").textContent = "No account or API key needed.";
-  $("#agent-feedback").classList.remove("is-error");
-  renderStream();
-  renderAgentFilters({});
-  renderAgentMatch({ product: null, finished: false });
-  updateWordCounts($("#request-input").value);
-}
+    const local = analyzeTokensLocally(input.value);
+    renderTokenHighlights(input.value, local.spans);
+    computeGhostAndPredictions(input.value, local.slots, local.unknownBrand);
 
-async function postJSON(path, payload = {}) {
-  let response;
-  try {
-    response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-  } catch (_e) {
-    throw new Error("The service is not responding. Reload the page and try again.");
-  }
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || "Could not complete that request. Try again.");
-  return result;
-}
+    window.clearTimeout(state.agent.debounceTimer);
+    state.agent.debounceTimer = window.setTimeout(() => {
+      runLivePreview(input.value);
+    }, 120);
+  });
 
-const delay = (ms) => new Promise((resolve) => window.setTimeout(resolve, ms));
+  input.addEventListener("scroll", () => {
+    $("#token-backdrop").scrollTop = input.scrollTop;
+    $("#ghost-overlay").scrollTop = input.scrollTop;
+  });
 
-async function triggerAgentRun({ preserveAdjustments = false } = {}) {
-  if (state.agent.running) return;
-  const inputEl = $("#request-input");
-  const errorEl = $("#request-error");
-  const fieldGroup = $("#note-field-group");
-  const request = inputEl.value.trim();
-  const words = request.split(/\s+/).filter(Boolean);
+  input.addEventListener("focus", () => {
+    state.agent.inputFocused = true;
+    state.agent.updateMobileFocusBar?.();
+  });
 
-  if (!words.length) {
-    inputEl.setAttribute("aria-invalid", "true");
-    errorEl.textContent = "Please write a few words about what you want — for example, a category, colour, or budget.";
-    errorEl.hidden = false;
-    fieldGroup.classList.remove("is-shaking");
-    void fieldGroup.offsetWidth;
-    fieldGroup.classList.add("is-shaking");
-    inputEl.focus();
-    return;
-  }
-
-  inputEl.removeAttribute("aria-invalid");
-  errorEl.hidden = true;
-  errorEl.textContent = "";
-
-  const savedOverrides = preserveAdjustments ? { ...state.agent.overrides } : {};
-  const savedRemoved = preserveAdjustments ? [...state.agent.removedFields] : [];
-
-  resetAgent({ keepInput: true, clearOverrides: !preserveAdjustments });
-  state.agent.overrides = savedOverrides;
-  state.agent.removedFields = savedRemoved;
-  state.agent.running = true;
-  state.agent.tokens = words;
-
-  const btn = $("#run-agent");
-  btn.disabled = true;
-  btn.classList.add("is-loading");
-  $("#run-label").textContent = "Matching…";
-  inputEl.disabled = true;
-  $("#load-sample").disabled = true;
-  $("#stream-status").textContent = "Reading your request";
-  const feedback = $("#agent-feedback");
-  feedback.textContent = "Matching word by word against our full catalogue.";
-
-  try {
-    const response = await postJSON("/api/anticipate", {
-      request,
-      overrides: Object.keys(savedOverrides).length ? savedOverrides : undefined,
-      removed_fields: savedRemoved.length ? savedRemoved : undefined,
-    });
-    if (!Array.isArray(response.steps) || response.steps.length < 2) {
-      throw new Error("Incomplete response returned. Please try again.");
-    }
-
-    const initial = response.steps[0];
-    state.agent.sessionId = initial.session_id;
-    renderAgentSnapshot(initial);
-
-    const stepDelay = prefersReducedMotion() ? 0 : 55;
-    for (let i = 1; i < response.steps.length - 1; i += 1) {
-      state.agent.index = Math.min(i, words.length);
-      renderStream();
-      renderAgentSnapshot(response.steps[i]);
-      if (stepDelay) await delay(stepDelay);
-    }
-
-    const final = response.result || response.steps[response.steps.length - 1];
-    state.agent.running = false;
-    state.agent.finished = true;
-    state.agent.index = words.length;
-    renderStream();
-    renderAgentSnapshot(final);
-
-    btn.disabled = false;
-    btn.classList.remove("is-loading");
-    btn.classList.add("is-success");
-    $("#run-label").textContent = "Matched";
+  input.addEventListener("blur", () => {
     window.setTimeout(() => {
-      if (!state.agent.running) {
-        btn.classList.remove("is-success");
-        $("#run-label").textContent = "Find my match";
+      if (document.activeElement?.id !== "mobile-focus-submit") {
+        state.agent.inputFocused = false;
+        state.agent.updateMobileFocusBar?.();
       }
-    }, 1000);
+    }, 160);
+  });
 
-    inputEl.disabled = false;
-    $("#load-sample").disabled = false;
-    $("#stream-status").textContent = "Match ready";
-    feedback.textContent = final.product_id
-      ? `Matched catalogue item ${final.product_id}. Click any detail chip above to adjust and re-run.`
-      : "No exact item matched all constraints. Try removing a detail chip above.";
-  } catch (error) {
-    state.agent.running = false;
-    btn.disabled = false;
-    btn.classList.remove("is-loading", "is-success");
-    $("#run-label").textContent = "Find my match";
-    inputEl.disabled = false;
-    $("#load-sample").disabled = false;
-    $("#stream-status").textContent = "Could not finish request";
-    feedback.textContent = error.message;
-    feedback.classList.add("is-error");
-  }
-}
+  $("#mobile-focus-submit")?.addEventListener("click", () => {
+    state.agent.inputFocused = false;
+    if (!input.value.trim()) {
+      $("#ask")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      input.focus();
+      state.agent.updateMobileFocusBar?.();
+      return;
+    }
+    state.agent.updateMobileFocusBar?.();
+    $("#ask")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    runFullSubmit();
+  });
 
-/* --------------------------------------------------------------------------
- * Event Wiring & Initialisation
- * -------------------------------------------------------------------------- */
+  // Tab accepts ghost completion, Esc dismisses, Cmd/Ctrl+Enter submits
+  input.addEventListener("keydown", (e) => {
+    if (e.key === "Tab" && state.agent.ghostSuffix) {
+      e.preventDefault();
+      window.clearTimeout(state.agent.debounceTimer);
+      input.value += state.agent.ghostSuffix;
+      state.agent.ghostSuffix = "";
+      $("#ghost-overlay").innerHTML = "";
+      $("#ghost-hint").hidden = true;
+      updateWordCounts(input.value);
+      runLivePreview(input.value);
+    } else if (e.key === "Escape" && state.agent.ghostSuffix) {
+      e.preventDefault();
+      state.agent.ghostSuffix = "";
+      $("#ghost-overlay").innerHTML = "";
+      $("#ghost-hint").hidden = true;
+    } else if ((e.metaKey || e.ctrlKey) && e.key === "Enter") {
+      e.preventDefault();
+      runFullSubmit();
+    }
+  });
 
-function setCategory(category) {
-  state.filters.category = category;
-  state.visibleCount = PAGE_SIZE;
-  renderShop();
+  $("#request-form").addEventListener("submit", (e) => {
+    e.preventDefault();
+    runFullSubmit();
+  });
+
+  $("#clear-agent-input")?.addEventListener("click", () => {
+    window.clearTimeout(state.agent.debounceTimer);
+    window.clearInterval(state.agent.typingSimTimer);
+    if (state.agent.abortController) state.agent.abortController.abort();
+    state.agent.requestSeq += 1;
+    input.value = "";
+    state.agent.overrides = {};
+    state.agent.removedFields = [];
+    state.agent.activeBaseFilters = null;
+    $("#dev-state-switcher").value = "";
+    updateWordCounts("");
+    runLivePreview("");
+    input.focus();
+  });
+
+  $("#load-sample").addEventListener("click", () => {
+    state.exampleIndex = (state.exampleIndex + 1) % EXAMPLE_REQUESTS.length;
+    typePromptAndRun(EXAMPLE_REQUESTS[state.exampleIndex]);
+  });
+
+  $("#slot-editor-close")?.addEventListener("click", closeSlotEditor);
+
+  // Keyboard accessibility on slot chips (Backspace removes, Esc closes editor)
+  $("#reading-list").addEventListener("keydown", (e) => {
+    const trigger = e.target.closest("[data-slot-edit]");
+    if (!trigger) return;
+    const field = trigger.dataset.slotEdit;
+    if ((e.key === "Backspace" || e.key === "Delete") && (state.agent.filters[field] || (field === "brand" && state.agent.unknownBrand))) {
+      e.preventDefault();
+      removeHeardSlot(field);
+    } else if (e.key === "Escape") {
+      closeSlotEditor();
+    }
+  });
+
+  // Search + / shortcut
+  const searchInput = $("#shop-search");
+  const searchClear = $("#search-clear");
+  const header = $("#top");
+  const mobileSearchBtn = $("#mobile-search-toggle");
+
+  searchInput.addEventListener("input", (e) => {
+    state.filters.query = e.target.value;
+    searchClear.hidden = !e.target.value;
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
+  });
+
+  searchClear.addEventListener("click", () => {
+    searchInput.value = "";
+    state.filters.query = "";
+    searchClear.hidden = true;
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
+    searchInput.focus();
+  });
+
+  mobileSearchBtn?.addEventListener("click", () => {
+    const open = !header.classList.contains("search-open");
+    header.classList.toggle("search-open", open);
+    mobileSearchBtn.setAttribute("aria-expanded", String(open));
+    if (open) searchInput.focus();
+  });
+
+  document.addEventListener("keydown", (e) => {
+    const tag = document.activeElement?.tagName;
+    const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable;
+    if (e.key === "/" && !typing && !e.metaKey && !e.ctrlKey && !e.altKey) {
+      e.preventDefault();
+      if (window.innerWidth <= 820) {
+        header.classList.add("search-open");
+        mobileSearchBtn?.setAttribute("aria-expanded", "true");
+      }
+      searchInput.focus();
+    } else if (e.key === "Escape") {
+      if (!$("#hard-cases-menu").hidden) {
+        $("#hard-cases-menu").hidden = true;
+        $("#hard-cases-btn").setAttribute("aria-expanded", "false");
+      }
+      if (!$("#slot-editor").hidden) closeSlotEditor();
+      if (document.activeElement === searchInput) searchInput.blur();
+    }
+  });
+
+  $("#colour-dropdown-trigger")?.addEventListener("click", (e) => {
+    e.stopPropagation();
+    const pop = $("#colour-popover");
+    const open = pop.hidden;
+    pop.hidden = !open;
+    e.currentTarget.setAttribute("aria-expanded", String(open));
+  });
+
+  $("#brand-filter").addEventListener("change", (e) => {
+    state.filters.brand = e.target.value;
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
+  });
+  $("#size-filter").addEventListener("change", (e) => {
+    state.filters.size = e.target.value;
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
+  });
+  $("#sort-filter").addEventListener("change", (e) => {
+    state.filters.sort = e.target.value;
+    renderShop();
+  });
+  $("#budget-filter").addEventListener("input", (e) => {
+    state.filters.maxPrice = Number(e.target.value);
+    $("#budget-value").textContent = money(state.filters.maxPrice);
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
+  });
+
+  $("#open-mobile-filters")?.addEventListener("click", (e) => {
+    $("#mobile-brand-filter").value = state.filters.brand;
+    $("#mobile-size-filter").value = state.filters.size;
+    $("#mobile-budget-filter").value = String(state.filters.maxPrice);
+    $("#mobile-budget-value").textContent = money(state.filters.maxPrice);
+    $$("[data-mobile-colour]").forEach((b) => b.classList.toggle("is-active", comparable(b.dataset.mobileColour) === comparable(state.filters.colour)));
+    openDialog($("#filter-sheet"), e.currentTarget);
+  });
+  $("#mobile-budget-filter")?.addEventListener("input", (e) => {
+    $("#mobile-budget-value").textContent = money(Number(e.target.value));
+  });
+  $("#apply-mobile-filters")?.addEventListener("click", () => {
+    state.filters.brand = $("#mobile-brand-filter").value;
+    state.filters.size = $("#mobile-size-filter").value;
+    state.filters.maxPrice = Number($("#mobile-budget-filter").value);
+    state.filters.colour = $(".mobile-swatch-btn.is-active")?.dataset.mobileColour || "";
+    $("#brand-filter").value = state.filters.brand;
+    $("#size-filter").value = state.filters.size;
+    $("#colour-filter").value = state.filters.colour;
+    $("#budget-filter").value = String(state.filters.maxPrice);
+    $("#budget-value").textContent = money(state.filters.maxPrice);
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
+    $("#filter-sheet").close();
+  });
+  $("#mobile-clear-filters")?.addEventListener("click", () => {
+    clearFilters();
+    $("#filter-sheet").close();
+  });
+  $("#empty-clear").addEventListener("click", clearFilters);
+  $("#load-more").addEventListener("click", () => {
+    state.visibleCount += PAGE_SIZE;
+    renderShop();
+  });
+
+  $("#open-bag").addEventListener("click", (e) => openDialog($("#bag-drawer"), e.currentTarget));
+  $("#checkout-demo").addEventListener("click", () => {
+    $("#checkout-notice").hidden = false;
+  });
+
+  [$("#bag-drawer"), $("#detail-dialog"), $("#filter-sheet"), $("#info-dialog")].forEach(setupDialogFocusTrap);
+
+  // Follow-up refinement submission
+  document.addEventListener("submit", (e) => {
+    if (e.target.id === "followup-form") {
+      e.preventDefault();
+      const val = $("#followup-input")?.value.trim();
+      if (!val) return;
+      runFullSubmit({ baseFilters: state.agent.filters, overrideText: val });
+    }
+  });
+
+  document.addEventListener("click", handleDocumentClick);
 }
 
 function handleDocumentClick(event) {
-  // Close colour popover when clicking outside
+  const hcWrap = $(".hard-cases-wrap");
+  const hcMenu = $("#hard-cases-menu");
+  if (hcMenu && !hcMenu.hidden && hcWrap && !hcWrap.contains(event.target)) {
+    hcMenu.hidden = true;
+    $("#hard-cases-btn").setAttribute("aria-expanded", "false");
+  }
+
   const colourWrap = $("#colour-dropdown");
-  const colourPopover = $("#colour-popover");
-  if (colourPopover && !colourPopover.hidden && colourWrap && !colourWrap.contains(event.target)) {
-    colourPopover.hidden = true;
+  const colourPop = $("#colour-popover");
+  if (colourPop && !colourPop.hidden && colourWrap && !colourWrap.contains(event.target)) {
+    colourPop.hidden = true;
     $("#colour-dropdown-trigger")?.setAttribute("aria-expanded", "false");
+  }
+
+  const hcItem = event.target.closest("[data-hard-case]");
+  if (hcItem) {
+    $("#hard-cases-menu").hidden = true;
+    $("#hard-cases-btn").setAttribute("aria-expanded", "false");
+    typePromptAndRun(hcItem.dataset.hardCase);
+    return;
+  }
+
+  const exampleBtn = event.target.closest("[data-example]");
+  if (exampleBtn) {
+    typePromptAndRun(exampleBtn.dataset.example || "");
+    return;
+  }
+
+  const predBtn = event.target.closest("[data-prediction]");
+  if (predBtn) {
+    const input = $("#request-input");
+    const add = predBtn.dataset.prediction;
+    input.value = `${input.value.trim()} ${add}`.trim();
+    updateWordCounts(input.value);
+    runFullSubmit();
+    return;
+  }
+
+  const clarifyBtn = event.target.closest("[data-clarify-val]");
+  if (clarifyBtn) {
+    const field = clarifyBtn.dataset.clarifyField;
+    const val = clarifyBtn.dataset.clarifyVal;
+    state.agent.overrides[field] = val;
+    runFullSubmit({ preserveAdjustments: true, baseFilters: state.agent.filters });
+    return;
+  }
+
+  const fbBtn = event.target.closest("[data-feedback]");
+  if (fbBtn) {
+    state.agent.feedbackVote = fbBtn.dataset.feedback;
+    $$("[data-feedback]").forEach((b) => b.setAttribute("aria-pressed", String(b.dataset.feedback === state.agent.feedbackVote)));
+    const reasons = $("#feedback-reasons");
+    if (reasons) reasons.hidden = state.agent.feedbackVote !== "down";
+    if (state.agent.feedbackVote === "up") toast("Thanks — feedback recorded for this session");
+    return;
+  }
+
+  const fbReason = event.target.closest("[data-fb-reason]");
+  if (fbReason) {
+    toast(`Feedback noted: ${fbReason.dataset.fbReason}`);
+    $("#feedback-reasons").hidden = true;
+    return;
+  }
+
+  const slotRemove = event.target.closest("[data-slot-remove]");
+  if (slotRemove) {
+    removeHeardSlot(slotRemove.dataset.slotRemove);
+    return;
+  }
+
+  const slotEdit = event.target.closest("[data-slot-edit]");
+  if (slotEdit) {
+    const f = slotEdit.dataset.slotEdit;
+    if (state.agent.editingField === f) closeSlotEditor();
+    else openSlotEditor(f);
+    return;
   }
 
   const clearChip = event.target.closest("[data-clear-filter]");
@@ -1501,43 +2434,6 @@ function handleDocumentClick(event) {
     return;
   }
 
-  const exampleBtn = event.target.closest("[data-example]");
-  if (exampleBtn) {
-    const input = $("#request-input");
-    input.value = exampleBtn.dataset.example || "";
-    input.removeAttribute("aria-invalid");
-    $("#request-error").hidden = true;
-    updateWordCounts(input.value);
-    triggerAgentRun({ preserveAdjustments: false });
-    return;
-  }
-
-  const slotRemove = event.target.closest("[data-slot-remove]");
-  if (slotRemove) {
-    removeHeardSlot(slotRemove.dataset.slotRemove);
-    return;
-  }
-
-  const slotEdit = event.target.closest("[data-slot-edit]");
-  if (slotEdit) {
-    const field = slotEdit.dataset.slotEdit;
-    if (state.agent.editingField === field) closeSlotEditor();
-    else openSlotEditor(field);
-    return;
-  }
-
-  if (event.target.closest("#toggle-alternatives")) {
-    state.agent.alternativesExpanded = !state.agent.alternativesExpanded;
-    const list = $("#alternatives-list");
-    const btn = $("#toggle-alternatives");
-    if (list && btn) {
-      list.hidden = !state.agent.alternativesExpanded;
-      btn.setAttribute("aria-expanded", String(state.agent.alternativesExpanded));
-      btn.lastElementChild.textContent = state.agent.alternativesExpanded ? "Hide" : "Show options";
-    }
-    return;
-  }
-
   const infoTrigger = event.target.closest("[data-info-modal]");
   if (infoTrigger) {
     const info = INFO_CONTENT[infoTrigger.dataset.infoModal];
@@ -1558,17 +2454,15 @@ function handleDocumentClick(event) {
     return;
   }
   if (control.hasAttribute("data-category")) {
-    setCategory(control.dataset.category || "");
-    if (control.tagName === "A") {
-      $("#shop")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
-    }
+    state.filters.category = control.dataset.category || "";
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
     return;
   }
 
   const { action, styleId, productId } = control.dataset;
-  if (action === "details") {
-    openDetails(styleId, productId || "", control);
-  } else if (action === "card-size-pick") {
+  if (action === "details") openDetails(styleId, productId || "", control);
+  else if (action === "card-size-pick") {
     state.selectedCardSize.set(styleId, productId);
     renderShop();
   } else if (action === "close-inline-size") {
@@ -1576,11 +2470,10 @@ function handleDocumentClick(event) {
     renderShop();
   } else if (action === "quick-add") {
     const style = state.stylesById.get(styleId);
-    const available = style ? getMatchingVariants(style) : [];
+    const avail = style ? getMatchingVariants(style) : [];
     const chosenId = state.selectedCardSize.get(styleId);
-    if (available.length <= 1 || chosenId) {
-      addToBag(chosenId || available[0]?.product_id || productId, control);
-    } else {
+    if (avail.length <= 1 || chosenId) addToBag(chosenId || avail[0]?.product_id || productId, control);
+    else {
       state.inlineSizeOpenId = styleId;
       renderShop();
     }
@@ -1589,14 +2482,13 @@ function handleDocumentClick(event) {
     state.inlineSizeOpenId = null;
     renderShop();
   } else if (action === "detail-add") {
-    const selected = $("#detail-size")?.value;
-    if (selected) {
-      addToBag(selected, control);
+    const sel = $("#detail-size")?.value;
+    if (sel) {
+      addToBag(sel, control);
       $("#detail-dialog").close();
     }
-  } else if (action === "agent-add") {
-    addToBag(productId, control);
-  } else if (action === "see-similar") {
+  } else if (action === "agent-add") addToBag(productId, control);
+  else if (action === "see-similar") {
     state.filters.category = control.dataset.category || "";
     state.filters.colour = "";
     state.visibleCount = PAGE_SIZE;
@@ -1607,206 +2499,39 @@ function handleDocumentClick(event) {
   }
 }
 
-function bindEvents() {
-  initDemoBanner();
-  initScrollBehaviors();
-
-  $("#request-form").addEventListener("submit", (e) => {
-    e.preventDefault();
-    triggerAgentRun({ preserveAdjustments: false });
-  });
-
-  $("#load-sample").addEventListener("click", () => {
-    const input = $("#request-input");
-    state.exampleIndex = (state.exampleIndex + 1) % EXAMPLE_REQUESTS.length;
-    input.value = EXAMPLE_REQUESTS[state.exampleIndex];
-    input.removeAttribute("aria-invalid");
-    $("#request-error").hidden = true;
-    resetAgent({ keepInput: false, clearOverrides: true });
-    input.focus();
-  });
-
-  $("#request-input").addEventListener("input", (e) => {
-    if (e.target.value.trim()) {
-      e.target.removeAttribute("aria-invalid");
-      $("#request-error").hidden = true;
-    }
-    if (state.agent.finished) resetAgent({ keepInput: true, clearOverrides: true });
-    else updateWordCounts(e.target.value);
-  });
-
-  $("#slot-editor-close")?.addEventListener("click", closeSlotEditor);
-
-  // Search + / shortcut + mobile search expand
-  const searchInput = $("#shop-search");
-  const searchClear = $("#search-clear");
-  const header = $("#top");
-  const mobileSearchBtn = $("#mobile-search-toggle");
-
-  searchInput.addEventListener("input", (e) => {
-    state.filters.query = e.target.value;
-    searchClear.hidden = !e.target.value;
-    state.visibleCount = PAGE_SIZE;
-    renderShop();
-  });
-
-  searchClear.addEventListener("click", () => {
-    searchInput.value = "";
-    state.filters.query = "";
-    searchClear.hidden = true;
-    state.visibleCount = PAGE_SIZE;
-    renderShop();
-    searchInput.focus();
-  });
-
-  mobileSearchBtn?.addEventListener("click", () => {
-    const open = !header.classList.contains("search-open");
-    header.classList.toggle("search-open", open);
-    mobileSearchBtn.setAttribute("aria-expanded", String(open));
-    if (open) searchInput.focus();
-  });
-
-  document.addEventListener("keydown", (event) => {
-    const tag = document.activeElement?.tagName;
-    const typing = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT" || document.activeElement?.isContentEditable;
-    if (event.key === "/" && !typing && !event.metaKey && !event.ctrlKey && !event.altKey) {
-      event.preventDefault();
-      if (window.innerWidth <= 820) {
-        header.classList.add("search-open");
-        mobileSearchBtn?.setAttribute("aria-expanded", "true");
-      }
-      searchInput.focus();
-    } else if (event.key === "Escape" && document.activeElement === searchInput) {
-      searchInput.blur();
-      if (window.innerWidth <= 820) {
-        header.classList.remove("search-open");
-        mobileSearchBtn?.setAttribute("aria-expanded", "false");
-      }
-    }
-  });
-
-  // Colour dropdown trigger
-  $("#colour-dropdown-trigger")?.addEventListener("click", (e) => {
-    e.stopPropagation();
-    const popover = $("#colour-popover");
-    const open = popover.hidden;
-    popover.hidden = !open;
-    e.currentTarget.setAttribute("aria-expanded", String(open));
-  });
-
-  $("#brand-filter").addEventListener("change", (e) => {
-    state.filters.brand = e.target.value;
-    state.visibleCount = PAGE_SIZE;
-    renderShop();
-  });
-
-  $("#size-filter").addEventListener("change", (e) => {
-    state.filters.size = e.target.value;
-    state.visibleCount = PAGE_SIZE;
-    renderShop();
-  });
-
-  $("#sort-filter").addEventListener("change", (e) => {
-    state.filters.sort = e.target.value;
-    renderShop();
-  });
-
-  $("#budget-filter").addEventListener("input", (e) => {
-    state.filters.maxPrice = Number(e.target.value);
-    $("#budget-value").textContent = money(state.filters.maxPrice);
-    state.visibleCount = PAGE_SIZE;
-    renderShop();
-  });
-
-  // Mobile Filter Bottom Sheet
-  $("#open-mobile-filters")?.addEventListener("click", (e) => {
-    $("#mobile-brand-filter").value = state.filters.brand;
-    $("#mobile-size-filter").value = state.filters.size;
-    $("#mobile-budget-filter").value = String(state.filters.maxPrice);
-    $("#mobile-budget-value").textContent = money(state.filters.maxPrice);
-    $$("[data-mobile-colour]").forEach((btn) => {
-      btn.classList.toggle("is-active", comparable(btn.dataset.mobileColour) === comparable(state.filters.colour));
-    });
-    openDialog($("#filter-sheet"), e.currentTarget);
-  });
-
-  $("#mobile-budget-filter")?.addEventListener("input", (e) => {
-    $("#mobile-budget-value").textContent = money(Number(e.target.value));
-  });
-
-  $("#apply-mobile-filters")?.addEventListener("click", () => {
-    state.filters.brand = $("#mobile-brand-filter").value;
-    state.filters.size = $("#mobile-size-filter").value;
-    state.filters.maxPrice = Number($("#mobile-budget-filter").value);
-    const activeColour = $(".mobile-swatch-btn.is-active")?.dataset.mobileColour || "";
-    state.filters.colour = activeColour;
-
-    $("#brand-filter").value = state.filters.brand;
-    $("#size-filter").value = state.filters.size;
-    $("#colour-filter").value = state.filters.colour;
-    $("#budget-filter").value = String(state.filters.maxPrice);
-    $("#budget-value").textContent = money(state.filters.maxPrice);
-
-    state.visibleCount = PAGE_SIZE;
-    renderShop();
-    $("#filter-sheet").close();
-  });
-
-  $("#mobile-clear-filters")?.addEventListener("click", () => {
-    clearFilters();
-    $("#filter-sheet").close();
-  });
-
-  $("#empty-clear").addEventListener("click", clearFilters);
-  $("#load-more").addEventListener("click", () => {
-    state.visibleCount += PAGE_SIZE;
-    renderShop();
-  });
-
-  $("#open-bag").addEventListener("click", (e) => openDialog($("#bag-drawer"), e.currentTarget));
-  $("#checkout-demo").addEventListener("click", () => {
-    $("#checkout-notice").hidden = false;
-  });
-
-  [$("#bag-drawer"), $("#detail-dialog"), $("#filter-sheet"), $("#info-dialog")].forEach(setupDialogFocusTrap);
-  document.addEventListener("click", handleDocumentClick);
-}
-
 function setupMotion() {
   if (prefersReducedMotion()) return;
   document.body.classList.add("motion-ready");
   if (!("IntersectionObserver" in window)) return;
 
-  const targets = $$(".agent-section-head, .agent-workbench, .shop-heading, .how-header, .how-step");
-  const observer = new IntersectionObserver(
+  const targets = $$(".shop-heading, .how-header, .how-step");
+  const obs = new IntersectionObserver(
     (entries) => {
-      entries.forEach((entry) => {
-        if (!entry.isIntersecting) return;
-        entry.target.classList.add("is-visible");
-        observer.unobserve(entry.target);
+      entries.forEach((e) => {
+        if (!e.isIntersecting) return;
+        e.target.classList.add("is-visible");
+        obs.unobserve(e.target);
       });
     },
     { rootMargin: "0px 0px -8% 0px", threshold: 0.08 }
   );
-
-  targets.forEach((target, idx) => {
-    target.classList.add("will-reveal");
-    target.style.transitionDelay = `${(idx % 3) * 55}ms`;
-    observer.observe(target);
+  targets.forEach((t, i) => {
+    t.classList.add("will-reveal");
+    t.style.transitionDelay = `${(i % 3) * 55}ms`;
+    obs.observe(t);
   });
 }
 
 async function init() {
   setupMotion();
   bindEvents();
+  renderResultStage("idle");
   state.cart = loadCart();
 
   try {
     const response = await fetch("/api/catalogue", { cache: "no-store" });
     const data = await response.json();
-    if (!response.ok || !Array.isArray(data.products)) {
-      throw new Error("The catalogue could not be loaded.");
-    }
+    if (!response.ok || !Array.isArray(data.products)) throw new Error("The catalogue could not be loaded.");
 
     state.products = data.products.map((p) => ({ ...p, price: Number(p.price) }));
     state.productById = new Map(state.products.map((p) => [p.product_id, p]));
@@ -1819,21 +2544,18 @@ async function init() {
     state.minPrice = Number(data.price_min) || 350;
     state.maxPrice = Number(data.price_max) || 8899;
 
-    const styleDt = $("#style-count");
-    const listDt = $("#listing-count");
-    if (styleDt) styleDt.dataset.target = String(state.styles.length);
-    if (listDt) listDt.dataset.target = String(state.products.length);
+    $("#style-count").textContent = state.styles.length.toLocaleString("en-IN");
+    $("#listing-count").textContent = state.products.length.toLocaleString("en-IN");
 
     renderCategories();
     populateFacets();
     renderShop();
     renderBag();
-    runStatsCountUp();
+    renderNarrowingMeter([state.styles.length]);
   } catch (error) {
     $("#product-grid").setAttribute("aria-busy", "false");
     $("#product-grid").innerHTML = "";
     $("#results-count").textContent = `${error.message} Reload the page to try again.`;
-    $("#category-list").innerHTML = "";
     $("#category-chips").innerHTML = "";
   }
 }

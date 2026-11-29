@@ -7,17 +7,17 @@
     <meta name="theme-color" content="#131614" media="(prefers-color-scheme: dark)" />
     <meta
       name="description"
-      content="OnlySell — an editorial apparel and accessories shop with an AI matchmaker that turns any unfinished note into a curated catalogue pick across 416 styles."
+      content="OnlySell — an anticipatory shopping agent that understands incomplete requests as you type and matches across 416 curated styles."
     />
-    <title>OnlySell — AI Shopping Matchmaker &amp; Curated Apparel</title>
+    <title>OnlySell — Anticipatory Shopping Agent &amp; Curated Catalogue</title>
 
     <!-- Open Graph & social sharing -->
     <meta property="og:type" content="website" />
     <meta property="og:site_name" content="OnlySell" />
-    <meta property="og:title" content="OnlySell — Still figuring it out? We’ll find it with you." />
+    <meta property="og:title" content="OnlySell — Describe it. We’ll finish the thought." />
     <meta
       property="og:description"
-      content="Start with a colour, size, brand, or budget. OnlySell searches 416 curated styles across 16 categories and explains why your match fits."
+      content="Start with a colour, size, brand, or budget. OnlySell predicts and narrows down 416 curated styles transparently as you type."
     />
     <meta property="og:url" content="https://www.onlysell.xyz/" />
     <meta property="og:image" content="https://www.onlysell.xyz/images/og-image.jpg" />
@@ -25,13 +25,13 @@
     <meta property="og:image:height" content="630" />
     <meta property="og:image:alt" content="OnlySell editorial storefront showing curated kurta, running shoes, and waxed canvas backpack" />
     <meta name="twitter:card" content="summary_large_image" />
-    <meta name="twitter:title" content="OnlySell — AI Shopping Matchmaker" />
-    <meta name="twitter:description" content="Describe what you have in mind and explore 416 curated apparel and accessory styles." />
+    <meta name="twitter:title" content="OnlySell — Anticipatory Shopping Agent" />
+    <meta name="twitter:description" content="Describe what you have in mind and watch OnlySell match across 416 styles with full transparency." />
     <meta name="twitter:image" content="https://www.onlysell.xyz/images/og-image.jpg" />
 
     <!-- Favicons -->
     <link rel="icon" href="/favicon.ico" sizes="any" />
-    <link rel="icon" type="image/svg+xml" href="/onlysell-icon.svg?v=onlysell-4" />
+    <link rel="icon" type="image/svg+xml" href="/onlysell-icon.svg?v=onlysell-7" />
     <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
 
     <!-- Editorial typography (non-render-blocking load) -->
@@ -50,14 +50,13 @@
       />
     </noscript>
 
-    <link rel="stylesheet" href="/app.css?v=onlysell-6" />
-    <link rel="preload" as="image" href="/images/products/kurtas.avif" type="image/avif" fetchpriority="high" />
-    <script src="/app.js?v=onlysell-6" defer></script>
+    <link rel="stylesheet" href="/app.css?v=onlysell-10" />
+    <script src="/app.js?v=onlysell-10" defer></script>
   </head>
   <body>
-    <a class="skip-link" href="#shop">Skip to the shop</a>
+    <a class="skip-link" href="#ask">Skip to the shopping agent</a>
 
-    <!-- 1. Slim dismissible demo notice banner -->
+    <!-- Slim dismissible demo notice banner -->
     <div class="demo-banner" id="demo-banner" role="region" aria-label="Demo notice">
       <div class="demo-banner-inner page-width">
         <p>
@@ -70,7 +69,7 @@
           aria-label="Dismiss demo notice"
         >
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-            <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+            <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
           </svg>
         </button>
       </div>
@@ -78,10 +77,10 @@
 
     <div class="header-sentinel" id="header-sentinel" aria-hidden="true"></div>
 
-    <!-- 2. Sticky Header -->
+    <!-- 2.3 Compact single-row 64px sticky header -->
     <header class="site-header" id="top">
       <div class="header-main page-width">
-        <a class="brand" href="#hero" aria-label="OnlySell home">
+        <a class="brand" href="#ask" aria-label="OnlySell home">
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 40 40" fill="none">
               <path
@@ -97,8 +96,8 @@
         </a>
 
         <nav class="primary-nav" aria-label="Main navigation">
-          <a href="#shop" data-nav="shop">Shop</a>
-          <a href="#ask" data-nav="ask">Find my match</a>
+          <a href="#ask" data-nav="ask" class="is-active">Find my match</a>
+          <a href="#shop" data-nav="shop">Catalogue</a>
           <a href="#how-it-works" data-nav="how-it-works">How it works</a>
         </nav>
 
@@ -112,17 +111,17 @@
             aria-controls="header-search-wrap"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-              <circle cx="10.7" cy="10.7" r="6.7" stroke="currentColor" stroke-width="1.65" />
-              <path d="m15.8 15.8 4.4 4.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.5" />
+              <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
             </svg>
           </button>
 
           <label class="header-search" id="header-search-wrap">
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-              <circle cx="10.7" cy="10.7" r="6.7" stroke="currentColor" stroke-width="1.65" />
-              <path d="m15.8 15.8 4.4 4.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.5" />
+              <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
             </svg>
-            <span class="visually-hidden">Search styles, brands, or colours</span>
+            <span class="visually-hidden">Search styles, brands</span>
             <input
               id="shop-search"
               type="search"
@@ -138,7 +137,7 @@
               hidden
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
               </svg>
             </button>
             <kbd aria-hidden="true" title="Press / to focus search">/</kbd>
@@ -153,350 +152,482 @@
             aria-label="Open bag, 0 items"
           >
             <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-              <path d="M5 8h14l1.3 12H3.7L5 8Z" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" />
-              <path d="M8.5 9V6a3.5 3.5 0 0 1 7 0v3" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />
+              <path d="M6 8h12l1 12H5L6 8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+              <path d="M9 8V6a3 3 0 0 1 6 0v2" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
             </svg>
             <span class="bag-label">Bag</span>
             <span class="bag-count" id="bag-count" data-count="0" aria-live="polite">0</span>
           </button>
         </div>
       </div>
-
-      <nav class="category-nav page-width" aria-label="Quick category browse" id="category-nav">
-        <span class="category-nav-label">Browse</span>
-        <div class="category-nav-items" id="category-list">
-          <span class="skeleton-pill" aria-hidden="true"></span>
-          <span class="skeleton-pill" aria-hidden="true"></span>
-          <span class="skeleton-pill" aria-hidden="true"></span>
-          <span class="skeleton-pill" aria-hidden="true"></span>
-          <span class="skeleton-pill" aria-hidden="true"></span>
-          <span class="skeleton-pill" aria-hidden="true"></span>
-        </div>
-      </nav>
     </header>
 
     <main id="main-content">
-      <!-- 3. Hero Section -->
-      <section class="hero page-width" id="hero" aria-labelledby="page-title">
-        <div class="hero-copy">
-          <p class="section-eyebrow">Editorial catalogue · AI matchmaker</p>
-          <h1 id="page-title">
-            Still figuring it out?<br /><span>We’ll find it with you.</span>
-          </h1>
-          <p class="hero-deck">
-            Start with a colour, size, brand, or budget — OnlySell searches our full catalogue to bring forward the closest match.
-          </p>
-          <div class="hero-links">
-            <a class="button button-dark button-primary" href="#ask">
-              <span>Find my match</span>
-              <span class="btn-arrow" aria-hidden="true">↘</span>
-            </a>
-            <a class="button button-outline button-sweep" href="#shop">
-              <span>Browse the catalogue</span>
-            </a>
-          </div>
-          <dl class="store-facts" id="store-facts" aria-label="Catalogue overview">
-            <div>
-              <dt id="style-count" data-target="416">416</dt>
-              <dd>styles</dd>
-            </div>
-            <div>
-              <dt id="listing-count" data-target="1074">1,074</dt>
-              <dd>listings</dd>
-            </div>
-            <div>
-              <dt id="category-count" data-target="16">16</dt>
-              <dd>categories</dd>
-            </div>
-          </dl>
-        </div>
-
-        <div class="hero-visual" aria-label="Selected styles from the OnlySell catalogue">
-          <div class="hero-collage">
-            <figure class="collage-card collage-tall">
-              <picture>
-                <source srcset="/images/products/kurtas.avif" type="image/avif" />
-                <img
-                  src="/images/products/kurtas.webp"
-                  alt="Ivory handloom straight kurta on a wooden hanger"
-                  width="480"
-                  height="600"
-                  fetchpriority="high"
-                />
-              </picture>
-              <figcaption>Kurtas · from ₹899</figcaption>
-            </figure>
-            <figure class="collage-card collage-top">
-              <picture>
-                <source srcset="/images/products/running-shoes.avif" type="image/avif" />
-                <img
-                  src="/images/products/running-shoes.webp"
-                  alt="Forest green and cream lightweight running shoe"
-                  width="480"
-                  height="600"
-                  fetchpriority="high"
-                />
-              </picture>
-              <figcaption>Running shoes · UK 6–11</figcaption>
-            </figure>
-            <figure class="collage-card collage-bottom">
-              <picture>
-                <source srcset="/images/products/backpacks.avif" type="image/avif" />
-                <img
-                  src="/images/products/backpacks.webp"
-                  alt="Olive waxed canvas 18L daypack backpack"
-                  width="480"
-                  height="600"
-                  fetchpriority="high"
-                />
-              </picture>
-              <figcaption>Backpacks · 18 brands</figcaption>
-            </figure>
-          </div>
-        </div>
-      </section>
-
-      <!-- 4. Agent Section ("Find my match") -->
-      <section class="agent-section page-width" id="ask" aria-labelledby="ask-title">
-        <div class="section-heading agent-section-head">
-          <div>
-            <p class="section-eyebrow">Find my match</p>
-            <h2 id="ask-title">Tell us what you’re looking for</h2>
-          </div>
-          <p class="section-lead">
-            Describe a piece in plain words, even if you are still deciding. Searches our full catalogue.
-          </p>
-        </div>
-
-        <div class="agent-workbench">
-          <!-- Left: Form Card -->
-          <div class="agent-card agent-form-card">
-            <div class="agent-card-top">
-              <span class="agent-status-pill">
-                <span class="status-dot" aria-hidden="true"></span>
-                Catalogue ready
-              </span>
-              <span class="agent-word-live" id="input-word-count">0 words</span>
-            </div>
-
-            <form id="request-form" novalidate>
-              <div class="field-group" id="note-field-group">
-                <label class="request-label" for="request-input">Describe the piece</label>
-                <textarea
-                  id="request-input"
-                  rows="3"
-                  maxlength="400"
-                  spellcheck="false"
-                  aria-describedby="request-hint request-error"
-                  placeholder="For example: looking for Pacevo trackpants XXL up to ₹2,500 in navy blue"
-                ></textarea>
+      <!-- REDESIGNED HERO + "FIND MY MATCH" SHOPPING-AGENT CONSOLE -->
+      <section class="console-backdrop" id="ask" aria-labelledby="page-title">
+        <div class="console-shell page-width" id="hero">
+          <!-- Compact Hero Header Strip -->
+          <div class="console-hero-bar">
+            <div class="console-hero-copy">
+              <div class="hero-kicker-row">
+                <span class="section-eyebrow">Anticipatory Shopping Agent</span>
+                <span class="hero-dot" aria-hidden="true">·</span>
+                <span class="hero-facts-inline" id="store-facts" aria-label="Catalogue size">
+                  <strong id="style-count" data-target="416">416</strong> styles ·
+                  <strong id="listing-count" data-target="1074">1,074</strong> listings ·
+                  <strong id="category-count" data-target="16">16</strong> categories
+                </span>
               </div>
+              <h1 id="page-title">Describe it. We’ll finish the thought.</h1>
+              <p class="hero-deck">
+                Start with a colour, size, brand, or budget. OnlySell narrows our catalogue live as you type and only commits when it’s sure.
+              </p>
+            </div>
 
-              <p class="request-error" id="request-error" role="alert" hidden></p>
-
-              <div class="example-chips-block">
-                <p class="example-chips-label">Try an example</p>
-                <div class="example-chips" role="group" aria-label="Example shopping requests">
-                  <button
-                    class="example-chip"
-                    type="button"
-                    data-example="looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it"
-                  >
-                    Navy Pacevo trackpants, XXL under ₹2,500
+            <div class="console-meta-controls">
+              <!-- 6.2 Try the hard cases dropdown -->
+              <div class="hard-cases-wrap">
+                <button
+                  class="console-tool-btn"
+                  id="hard-cases-btn"
+                  type="button"
+                  aria-haspopup="menu"
+                  aria-expanded="false"
+                  aria-controls="hard-cases-menu"
+                >
+                  <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                    <path d="M9.5 3h5M12 3v3M5 10.5C5 7.5 8 5 12 5s7 2.5 7 5.5c0 2.5-1.8 4-3 5-.7.6-1 1.3-1 2v1H9v-1c0-.7-.3-1.4-1-2-1.2-1-3-2.5-3-5ZM9.5 21h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                  <span>Try the hard cases</span>
+                  <svg class="chevron-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                    <path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+                <div class="hard-cases-menu" id="hard-cases-menu" role="menu" hidden>
+                  <button type="button" role="menuitem" data-hard-case="something navy for the gym">
+                    <span class="hc-badge">Incomplete</span>
+                    <span class="hc-text">“something navy for the gym”</span>
+                    <span class="hc-why">Infers category &amp; asks</span>
                   </button>
-                  <button
-                    class="example-chip"
-                    type="button"
-                    data-example="show me olive Urbanyx slides size 6 under 800"
-                  >
-                    Olive Urbanyx slides, UK 6 under ₹800
+                  <button type="button" role="menuitem" data-hard-case="black shoes size 9">
+                    <span class="hc-badge">Ambiguous</span>
+                    <span class="hc-text">“black shoes size 9”</span>
+                    <span class="hc-why">Asks 1 question</span>
                   </button>
-                  <button
-                    class="example-chip"
-                    type="button"
-                    data-example="maroon Tanaro kurta size XS max 1,500"
-                  >
-                    Maroon Tanaro kurta, XS under ₹1,500
+                  <button type="button" role="menuitem" data-hard-case="nike air jordan">
+                    <span class="hc-badge hc-warn">Impossible</span>
+                    <span class="hc-text">“nike air jordan”</span>
+                    <span class="hc-why">Abstains honestly</span>
                   </button>
-                  <button
-                    class="example-chip"
-                    type="button"
-                    data-example="Sonquil blue headphones under 7,500"
-                  >
-                    Sonquil blue headphones under ₹7,500
+                  <button type="button" role="menuitem" data-hard-case="Sonquil headphones under ₹500">
+                    <span class="hc-badge hc-warn">Over-budget</span>
+                    <span class="hc-text">“Sonquil headphones under ₹500”</span>
+                    <span class="hc-why">States trade-off</span>
+                  </button>
+                  <button type="button" role="menuitem" data-hard-case="pacvo trackpnts XXL">
+                    <span class="hc-badge">Typo</span>
+                    <span class="hc-text">“pacvo trackpnts XXL”</span>
+                    <span class="hc-why">Handles typos</span>
                   </button>
                 </div>
               </div>
 
-              <div class="request-row">
-                <button class="button-ghost-link" id="load-sample" type="button">
-                  Try another example
-                </button>
-                <button class="button button-accent button-primary" id="run-agent" type="submit">
-                  <span class="btn-spinner" aria-hidden="true"></span>
-                  <span class="btn-check" aria-hidden="true">✓</span>
-                  <span id="run-label">Find my match</span>
-                  <span class="btn-arrow" aria-hidden="true">↗</span>
-                </button>
-              </div>
-            </form>
-
-            <p class="request-hint" id="request-hint">
-              Searches our full catalogue. You can mention any mix of category, colour, size, brand, or budget.
-            </p>
-          </div>
-
-          <!-- Right: Live Details & Result Card -->
-          <div class="agent-card agent-live-card" id="agent-live-card">
-            <div class="agent-stream" aria-label="Request as read by OnlySell">
-              <div class="stream-meta">
-                <span class="stream-heading">How it’s taking shape</span>
-                <span class="stream-mode">Word by word</span>
-              </div>
-              <div class="agent-progress" aria-hidden="true">
-                <span id="agent-progress-bar"></span>
-              </div>
-              <div class="stream-status-row">
-                <span id="stream-status" role="status" aria-live="polite">Ready when you are</span>
-                <span class="stream-count" id="stream-count">0 words</span>
-              </div>
-              <div class="stream-tape" id="stream-tape" aria-live="off">
-                <span class="stream-placeholder">Your note will show here as it arrives.</span>
-              </div>
-            </div>
-
-            <div class="agent-reading">
-              <div class="reading-head">
-                <div>
-                  <h3>Details found: <span id="reading-count">0 of 5</span></h3>
-                  <p class="reading-optional">All 5 details are optional — click any found chip to edit or remove it.</p>
-                </div>
-              </div>
-              <div
-                class="details-progress"
-                id="details-progress"
-                role="progressbar"
-                aria-valuemin="0"
-                aria-valuemax="5"
-                aria-valuenow="0"
-                aria-label="Details found"
+              <!-- 4.4 Agent details toggle -->
+              <button
+                class="console-tool-btn"
+                id="agent-details-toggle"
+                type="button"
+                aria-pressed="false"
+                aria-controls="agent-details-panel"
               >
-                <span id="details-progress-fill"></span>
-              </div>
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                  <path d="m16 18 6-6-6-6M8 6l-6 6 6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+                <span>Agent details</span>
+              </button>
 
-              <div class="reading-list" id="reading-list" role="group" aria-label="Heard shopping details">
-                <div class="slot-chip is-empty" data-field="category">
-                  <button class="slot-trigger" type="button" data-slot-edit="category" aria-expanded="false">
-                    <span class="slot-label">Category</span>
-                    <span class="slot-value-row">
-                      <span class="slot-check" aria-hidden="true">✓</span>
-                      <span class="slot-value">Not heard yet</span>
-                    </span>
-                  </button>
-                  <button class="slot-remove" type="button" data-slot-remove="category" aria-label="Remove category detail" hidden>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div class="slot-chip is-empty" data-field="colour">
-                  <button class="slot-trigger" type="button" data-slot-edit="colour" aria-expanded="false">
-                    <span class="slot-label">Colour</span>
-                    <span class="slot-value-row">
-                      <span class="slot-check" aria-hidden="true">✓</span>
-                      <span class="slot-value">Not heard yet</span>
-                    </span>
-                  </button>
-                  <button class="slot-remove" type="button" data-slot-remove="colour" aria-label="Remove colour detail" hidden>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div class="slot-chip is-empty" data-field="size">
-                  <button class="slot-trigger" type="button" data-slot-edit="size" aria-expanded="false">
-                    <span class="slot-label">Size</span>
-                    <span class="slot-value-row">
-                      <span class="slot-check" aria-hidden="true">✓</span>
-                      <span class="slot-value">Not heard yet</span>
-                    </span>
-                  </button>
-                  <button class="slot-remove" type="button" data-slot-remove="size" aria-label="Remove size detail" hidden>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div class="slot-chip is-empty" data-field="brand">
-                  <button class="slot-trigger" type="button" data-slot-edit="brand" aria-expanded="false">
-                    <span class="slot-label">Brand</span>
-                    <span class="slot-value-row">
-                      <span class="slot-check" aria-hidden="true">✓</span>
-                      <span class="slot-value">Not heard yet</span>
-                    </span>
-                  </button>
-                  <button class="slot-remove" type="button" data-slot-remove="brand" aria-label="Remove brand detail" hidden>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                    </svg>
-                  </button>
-                </div>
-
-                <div class="slot-chip is-empty" data-field="max_price">
-                  <button class="slot-trigger" type="button" data-slot-edit="max_price" aria-expanded="false">
-                    <span class="slot-label">Budget</span>
-                    <span class="slot-value-row">
-                      <span class="slot-check" aria-hidden="true">✓</span>
-                      <span class="slot-value">Not heard yet</span>
-                    </span>
-                  </button>
-                  <button class="slot-remove" type="button" data-slot-remove="max_price" aria-label="Remove budget detail" hidden>
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
-                    </svg>
-                  </button>
-                </div>
-              </div>
-
-              <!-- Inline slot editor -->
-              <div class="slot-editor" id="slot-editor" hidden>
-                <div class="slot-editor-head">
-                  <label for="slot-editor-control" id="slot-editor-label">Edit detail</label>
-                  <button class="slot-editor-close" id="slot-editor-close" type="button" aria-label="Close detail editor">
-                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
-                    </svg>
-                  </button>
-                </div>
-                <div class="slot-editor-controls" id="slot-editor-controls"></div>
-              </div>
+              <!-- Dev state switcher (visible when Agent details is toggled or via dev label) -->
+              <label class="state-switcher-wrap" id="state-switcher-wrap" hidden>
+                <span class="visually-hidden">Preview result state</span>
+                <select id="dev-state-switcher" aria-label="Preview agent state">
+                  <option value="">Live API mode</option>
+                  <option value="idle">State: idle</option>
+                  <option value="typing">State: typing</option>
+                  <option value="understanding">State: understanding</option>
+                  <option value="searching">State: searching</option>
+                  <option value="confident_match">State: confident_match</option>
+                  <option value="close_match">State: close_match</option>
+                  <option value="needs_clarification">State: needs_clarification</option>
+                  <option value="no_match">State: no_match</option>
+                  <option value="error">State: error</option>
+                </select>
+              </label>
             </div>
-
-            <!-- Match result card -->
-            <div class="agent-match" id="agent-match" aria-live="polite">
-              <div class="match-empty">
-                <span class="match-rule" aria-hidden="true"></span>
-                <div>
-                  <p class="match-title">Your match will appear here</p>
-                  <p>We’ll show the photo, price, chosen size, and why it fits.</p>
-                </div>
-              </div>
-            </div>
-
-            <!-- Second-best close options -->
-            <div class="agent-alternatives" id="agent-alternatives" hidden></div>
-
-            <p class="agent-feedback" id="agent-feedback" role="status" aria-live="polite">
-              No account or API key needed.
-            </p>
           </div>
+
+          <!-- 2.1 Single Unified 2-Pane Console Card -->
+          <div class="agent-console" id="agent-console">
+            <div class="console-panes">
+              <!-- LEFT PANE (42%): Predictive Input -->
+              <div class="console-input-pane">
+                <div class="pane-head">
+                  <div class="pane-title-group">
+                    <label class="request-label" for="request-input">Your request</label>
+                    <button
+                      class="tooltip-trigger"
+                      type="button"
+                      aria-label="Input guidance"
+                      title="Type naturally — category, colour, size, brand, and budget are detected on every keystroke."
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5" />
+                        <path d="M12 16v-4M12 8h.01" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div class="pane-live-meta">
+                    <span class="typing-indicator" id="typing-indicator" hidden>
+                      <span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
+                      <span>Thinking</span>
+                    </span>
+                    <span class="agent-word-live" id="input-word-count">0 words</span>
+                  </div>
+                </div>
+
+                <form id="request-form" novalidate>
+                  <!-- 3.2 & 3.4 Token Highlighting + Ghost Completion Input Stack -->
+                  <div class="textarea-wrap" id="note-field-group">
+                    <div class="token-backdrop" id="token-backdrop" aria-hidden="true"></div>
+                    <div class="ghost-overlay" id="ghost-overlay" aria-hidden="true"></div>
+                    <textarea
+                      id="request-input"
+                      rows="3"
+                      maxlength="400"
+                      spellcheck="false"
+                      aria-describedby="input-shortcuts-hint request-error"
+                      placeholder="Try: navy pacevo trackpants XXL under ₹2,500"
+                    ></textarea>
+                  </div>
+
+                  <div class="input-shortcuts-row" id="input-shortcuts-hint">
+                    <span class="ghost-hint" id="ghost-hint" hidden>
+                      <kbd>Tab</kbd> accept · <kbd>Esc</kbd> dismiss
+                    </span>
+                    <span class="submit-kbd-hint">
+                      <kbd>⌘</kbd>/<kbd>Ctrl</kbd>+<kbd>Enter</kbd> to match
+                    </span>
+                  </div>
+
+                  <p class="request-error" id="request-error" role="alert" hidden></p>
+
+                  <!-- 3.4 "Did you mean…" predicted continuations (never auto-applied) -->
+                  <div class="prediction-strip" id="prediction-strip" aria-live="polite" hidden>
+                    <span class="prediction-label">Did you mean</span>
+                    <div class="prediction-chips" id="prediction-chips"></div>
+                  </div>
+
+                  <!-- 2.2 Single horizontally scrollable example row + single shuffle button -->
+                  <div class="examples-bar">
+                    <span class="examples-bar-label">Prompts</span>
+                    <div class="example-chips-scroll" role="group" aria-label="Sample shopping prompts">
+                      <button
+                        class="example-chip"
+                        type="button"
+                        data-example="looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it"
+                      >
+                        Navy Pacevo pants XXL
+                      </button>
+                      <button
+                        class="example-chip"
+                        type="button"
+                        data-example="show me olive Urbanyx slides size 6 under 800"
+                      >
+                        Olive Urbanyx UK 6
+                      </button>
+                      <button
+                        class="example-chip"
+                        type="button"
+                        data-example="maroon Tanaro kurta size XS max 1,500"
+                      >
+                        Maroon Tanaro XS
+                      </button>
+                      <button
+                        class="example-chip"
+                        type="button"
+                        data-example="Sonquil blue headphones under 7,500"
+                      >
+                        Sonquil blue headset
+                      </button>
+                    </div>
+                    <button
+                      class="shuffle-icon-btn"
+                      id="load-sample"
+                      type="button"
+                      aria-label="Try another example"
+                      title="Try another example"
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <!-- 7.3 Single Deep-Green Primary Button -->
+                  <div class="console-submit-row">
+                    <button class="button button-primary console-submit" id="run-agent" type="submit">
+                      <span class="btn-spinner" aria-hidden="true"></span>
+                      <span class="btn-check" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <path d="m5 12 5 5L20 7" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+                        </svg>
+                      </span>
+                      <span class="btn-icon" aria-hidden="true">
+                        <svg viewBox="0 0 24 24" fill="none">
+                          <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.5" />
+                          <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                        </svg>
+                      </span>
+                      <span id="run-label">Find my match</span>
+                    </button>
+                    <button
+                      class="console-clear-btn"
+                      id="clear-agent-input"
+                      type="button"
+                      aria-label="Clear request"
+                      hidden
+                    >
+                      Clear
+                    </button>
+                  </div>
+                </form>
+
+                <!-- 3.2 Subtle inline legend of recognized token colors -->
+                <div class="token-legend" aria-hidden="true">
+                  <span class="leg-item leg-category">Category</span>
+                  <span class="leg-item leg-brand">Brand</span>
+                  <span class="leg-item leg-colour">Colour</span>
+                  <span class="leg-item leg-size">Size</span>
+                  <span class="leg-item leg-budget">Budget</span>
+                </div>
+              </div>
+
+              <!-- RIGHT PANE (58%): Live Agent Understanding, Trace & Result Stage -->
+              <div class="console-agent-pane" id="agent-live-card">
+                <!-- 3.3 & 4.2 Details found + Live narrowing funnel -->
+                <div class="agent-top-meters">
+                  <div class="details-head-group">
+                    <h2>Details found: <span id="reading-count">0 of 5</span></h2>
+                    <button
+                      class="tooltip-trigger"
+                      type="button"
+                      aria-label="Details help"
+                      title="All 5 details are optional. Click any chip to edit or press Backspace to clear it."
+                    >
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5" />
+                        <path d="M12 16v-4M12 8h.01" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <!-- 3.3 Live narrowing meter -->
+                  <div class="narrowing-meter" aria-live="polite">
+                    <span class="narrowing-trail" id="narrowing-trail">416 styles</span>
+                    <div class="narrowing-funnel" aria-hidden="true">
+                      <span id="narrowing-bar"></span>
+                    </div>
+                  </div>
+                </div>
+
+                <!-- 1.3 & 4.2 5-segment progress bar strictly tied to filled slots -->
+                <div
+                  class="details-segments"
+                  id="details-segments"
+                  role="progressbar"
+                  aria-valuemin="0"
+                  aria-valuemax="5"
+                  aria-valuenow="0"
+                  aria-label="Details found"
+                >
+                  <span class="detail-seg"></span>
+                  <span class="detail-seg"></span>
+                  <span class="detail-seg"></span>
+                  <span class="detail-seg"></span>
+                  <span class="detail-seg"></span>
+                </div>
+
+                <!-- 4.1 5 Slot Chips in 4 visual states (empty | listening | filled | conflicting) -->
+                <div class="reading-list" id="reading-list" role="group" aria-label="Detected shopping details" aria-live="polite">
+                  <div class="slot-chip is-empty" data-field="category">
+                    <button class="slot-trigger" type="button" data-slot-edit="category" aria-expanded="false">
+                      <span class="slot-top">
+                        <span class="slot-label">Category</span>
+                        <span class="slot-conf-dot" aria-hidden="true"></span>
+                      </span>
+                      <span class="slot-value-row">
+                        <span class="slot-state-icon" aria-hidden="true"></span>
+                        <span class="slot-value">Not heard</span>
+                      </span>
+                    </button>
+                    <button class="slot-remove" type="button" data-slot-remove="category" aria-label="Remove category detail" hidden>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div class="slot-chip is-empty" data-field="colour">
+                    <button class="slot-trigger" type="button" data-slot-edit="colour" aria-expanded="false">
+                      <span class="slot-top">
+                        <span class="slot-label">Colour</span>
+                        <span class="slot-conf-dot" aria-hidden="true"></span>
+                      </span>
+                      <span class="slot-value-row">
+                        <span class="slot-state-icon" aria-hidden="true"></span>
+                        <span class="slot-value">Not heard</span>
+                      </span>
+                    </button>
+                    <button class="slot-remove" type="button" data-slot-remove="colour" aria-label="Remove colour detail" hidden>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div class="slot-chip is-empty" data-field="size">
+                    <button class="slot-trigger" type="button" data-slot-edit="size" aria-expanded="false">
+                      <span class="slot-top">
+                        <span class="slot-label">Size</span>
+                        <span class="slot-conf-dot" aria-hidden="true"></span>
+                      </span>
+                      <span class="slot-value-row">
+                        <span class="slot-state-icon" aria-hidden="true"></span>
+                        <span class="slot-value">Not heard</span>
+                      </span>
+                    </button>
+                    <button class="slot-remove" type="button" data-slot-remove="size" aria-label="Remove size detail" hidden>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div class="slot-chip is-empty" data-field="brand">
+                    <button class="slot-trigger" type="button" data-slot-edit="brand" aria-expanded="false">
+                      <span class="slot-top">
+                        <span class="slot-label">Brand</span>
+                        <span class="slot-conf-dot" aria-hidden="true"></span>
+                      </span>
+                      <span class="slot-value-row">
+                        <span class="slot-state-icon" aria-hidden="true"></span>
+                        <span class="slot-value">Not heard</span>
+                      </span>
+                    </button>
+                    <button class="slot-remove" type="button" data-slot-remove="brand" aria-label="Remove brand detail" hidden>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+
+                  <div class="slot-chip is-empty" data-field="max_price">
+                    <button class="slot-trigger" type="button" data-slot-edit="max_price" aria-expanded="false">
+                      <span class="slot-top">
+                        <span class="slot-label">Budget</span>
+                        <span class="slot-conf-dot" aria-hidden="true"></span>
+                      </span>
+                      <span class="slot-value-row">
+                        <span class="slot-state-icon" aria-hidden="true"></span>
+                        <span class="slot-value">Not heard</span>
+                      </span>
+                    </button>
+                    <button class="slot-remove" type="button" data-slot-remove="max_price" aria-label="Remove budget detail" hidden>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+                </div>
+
+                <!-- Inline Slot Editor -->
+                <div class="slot-editor" id="slot-editor" hidden>
+                  <div class="slot-editor-head">
+                    <label for="slot-editor-control" id="slot-editor-label">Edit detail</label>
+                    <button class="slot-editor-close" id="slot-editor-close" type="button" aria-label="Close detail editor">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                      </svg>
+                    </button>
+                  </div>
+                  <div class="slot-editor-controls" id="slot-editor-controls"></div>
+                </div>
+
+                <!-- 4.3 Collapsible 5-Step Agent Trace (compact 1-line summary by default) -->
+                <details class="agent-trace" id="agent-trace">
+                  <summary class="agent-trace-summary">
+                    <span class="trace-summary-left">
+                      <span class="trace-dot" aria-hidden="true"></span>
+                      <span id="trace-summary-text" role="status" aria-live="polite">Agent ready — awaiting your note</span>
+                    </span>
+                    <svg class="chevron-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <path d="m6 9 6 6 6-6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                    </svg>
+                  </summary>
+                  <ol class="trace-steps" id="trace-steps" role="list" aria-live="polite">
+                    <li class="trace-step is-pending" data-trace="1"><span class="trace-icon" aria-hidden="true"></span><span class="trace-text">Understood the request</span></li>
+                    <li class="trace-step is-pending" data-trace="2"><span class="trace-icon" aria-hidden="true"></span><span class="trace-text">Searched catalogue (416 styles)</span></li>
+                    <li class="trace-step is-pending" data-trace="3"><span class="trace-icon" aria-hidden="true"></span><span class="trace-text">Narrowed candidates</span></li>
+                    <li class="trace-step is-pending" data-trace="4"><span class="trace-icon" aria-hidden="true"></span><span class="trace-text">Checked constraints</span></li>
+                    <li class="trace-step is-pending" data-trace="5"><span class="trace-icon" aria-hidden="true"></span><span class="trace-text">Decision pending</span></li>
+                  </ol>
+                </details>
+
+                <!-- 1.1 & 5.1-5.8 Result Stage (All 9 State Machine Views) -->
+                <div class="result-stage" id="agent-match" aria-live="polite"></div>
+
+                <!-- 4.4 Jury/Dev Agent Details Monospace Panel -->
+                <div class="agent-details-panel" id="agent-details-panel" hidden>
+                  <div class="agent-details-head">
+                    <span>Agent telemetry &amp; JSON</span>
+                    <button class="copy-json-btn" id="copy-json-btn" type="button">
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <rect x="9" y="9" width="13" height="13" rx="2" stroke="currentColor" stroke-width="1.5" />
+                        <path d="M5 15H4a2 2 0 0 1-2-2V4a2 2 0 0 1 2-2h9a2 2 0 0 1 2 2v1" stroke="currentColor" stroke-width="1.5" />
+                      </svg>
+                      <span>Copy</span>
+                    </button>
+                  </div>
+                  <div class="agent-details-meta" id="agent-details-meta"></div>
+                  <pre class="agent-details-json" id="agent-details-json">{}</pre>
+                </div>
+              </div>
+            </div>
+
+            <!-- 6.1 Slim Evaluation Strip Inside Console Footer -->
+            <div class="console-eval-strip" aria-live="polite">
+              <div class="eval-strip-items" id="eval-strip-stats">
+                <span>Searches: <strong>0</strong></span>
+                <span aria-hidden="true">·</span>
+                <span>Time: <strong>—</strong></span>
+                <span aria-hidden="true">·</span>
+                <span>Wrong picks: <strong>0</strong></span>
+                <span aria-hidden="true">·</span>
+                <span>Abstained: <strong>0</strong></span>
+              </div>
+              <span class="eval-strip-note">One-search budget · local deterministic parser</span>
+            </div>
+          </div>
+        </div>
+
+        <!-- 9.1 Sticky bottom "Find my match" bar on mobile when textarea is focused -->
+        <div class="mobile-focus-bar" id="mobile-focus-bar" hidden>
+          <span id="mobile-focus-slots">0 of 5 details</span>
+          <button class="button button-primary" id="mobile-focus-submit" type="button">Find my match</button>
         </div>
       </section>
 
-      <!-- 5. Catalogue Section -->
+      <!-- Catalogue Section (untouched structure, plus moved category strip from 2.3) -->
       <section class="shop-section page-width" id="shop" aria-labelledby="shop-title">
         <div class="section-heading shop-heading">
           <div>
@@ -504,11 +635,11 @@
             <h2 id="shop-title">Pieces to explore</h2>
           </div>
           <p class="section-lead">
-            Browse the same collection the matcher searches. Pick a style to choose sizes inline or inspect details.
+            Browse the same collection the agent searches. Pick a style to choose sizes inline or inspect details.
           </p>
         </div>
 
-        <!-- Category pills -->
+        <!-- Category pills (2.3 moved out of sticky header) -->
         <div class="category-shelf" aria-label="Filter by category">
           <button class="category-chip is-active" type="button" data-category="" aria-pressed="true">
             All categories
@@ -549,7 +680,7 @@
                   <span class="colour-dot" id="colour-trigger-dot" hidden aria-hidden="true"></span>
                   <span id="colour-dropdown-value">All colours</span>
                   <svg class="chevron-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                    <path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                    <path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
                   </svg>
                 </button>
                 <div class="colour-popover" id="colour-popover" role="listbox" aria-label="Choose a colour" hidden></div>
@@ -588,7 +719,7 @@
               aria-controls="filter-sheet"
             >
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                <path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                <path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
               </svg>
               <span>Filters</span>
               <span class="mobile-filter-badge" id="mobile-filter-badge" hidden>0</span>
@@ -606,7 +737,6 @@
           </div>
         </div>
 
-        <!-- Active filter chips -->
         <div class="active-filters" id="active-filters" aria-live="polite" hidden></div>
 
         <div class="results-line">
@@ -614,7 +744,6 @@
           <p class="results-note">Studio photos show category style; colours, sizes, and prices reflect each item.</p>
         </div>
 
-        <!-- Product grid (skeletons shown on first load) -->
         <div class="product-grid" id="product-grid" aria-busy="true">
           <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
           <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
@@ -639,7 +768,7 @@
         </div>
       </section>
 
-      <!-- 6. How it works (Horizontal connected timeline on desktop) -->
+      <!-- How it works -->
       <section class="how-section" id="how-it-works" aria-labelledby="how-title">
         <div class="page-width">
           <div class="how-header">
@@ -652,8 +781,8 @@
             <li class="how-step">
               <div class="how-step-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H9l-4.5 4v-4.2A2.5 2.5 0 0 1 4 13.5v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-                  <path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H9l-4.5 4v-4.2A2.5 2.5 0 0 1 4 13.5v-7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                  <path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
                 </svg>
               </div>
               <h3>Say what you know</h3>
@@ -662,37 +791,37 @@
             <li class="how-step">
               <div class="how-step-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
                   <circle cx="9" cy="7" r="2" fill="currentColor" />
                   <circle cx="15" cy="12" r="2" fill="currentColor" />
                   <circle cx="11" cy="17" r="2" fill="currentColor" />
                 </svg>
               </div>
               <h3>Watch details click into place</h3>
-              <p>OnlySell reads word by word, picks up each clue as a removable chip, and adjusts immediately if you change your mind.</p>
+              <p>OnlySell reads keystroke by keystroke, picks up each clue as an editable chip, and abstains if an item isn’t carried.</p>
             </li>
             <li class="how-step">
               <div class="how-step-icon" aria-hidden="true">
                 <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M5 8h14l1.2 11.5H3.8L5 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
-                  <path d="M9 9V6.5a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
-                  <path d="m9.5 14 1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                  <path d="M5 8h14l1.2 11.5H3.8L5 8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                  <path d="M9 9V6.5a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  <path d="m9.5 14 1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
                 </svg>
               </div>
               <h3>Inspect your match &amp; alternatives</h3>
-              <p>Review why the top piece fits, browse close runner-ups, or tweak a detail chip to re-run in one tap.</p>
+              <p>Review why the top piece fits, browse close runner-ups, or refine with a short follow-up prompt.</p>
             </li>
           </ol>
         </div>
       </section>
     </main>
 
-    <!-- 7. Footer (with Behind the demo evaluation disclosure) -->
+    <!-- Footer (kept intact) -->
     <footer class="site-footer" id="footer">
       <div class="page-width">
         <div class="footer-grid">
           <div class="footer-brand-col">
-            <a class="brand" href="#hero" aria-label="OnlySell back to top">
+            <a class="brand" href="#ask" aria-label="OnlySell back to top">
               <span class="brand-mark" aria-hidden="true">
                 <svg viewBox="0 0 40 40" fill="none">
                   <path
@@ -739,12 +868,11 @@
           </div>
         </div>
 
-        <!-- Collapsed Behind the demo block -->
         <details class="behind-demo" id="behind-the-demo">
           <summary>
             <span>Behind the demo — technical evaluation &amp; AgentX score</span>
             <svg class="chevron-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
-              <path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+              <path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
           </summary>
           <div class="behind-demo-body">
@@ -782,15 +910,10 @@
       </div>
     </footer>
 
-    <!-- Floating Mobile Match Button + Back to Top -->
-    <a class="floating-match-btn" id="floating-match-btn" href="#ask" aria-label="Jump to Find my match">
-      <span>Find my match</span>
-      <span aria-hidden="true">↑</span>
-    </a>
-
+    <!-- Back to top -->
     <button class="back-to-top" id="back-to-top" type="button" aria-label="Back to top">
       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-        <path d="m6 14 6-6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+        <path d="m6 14 6-6 6 6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
       </svg>
     </button>
 
@@ -806,7 +929,7 @@
         </div>
         <button class="icon-button" type="button" data-close-dialog aria-label="Close filters">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-            <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+            <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
           </svg>
         </button>
       </div>
@@ -841,7 +964,7 @@
       </div>
     </dialog>
 
-    <!-- 8. Slide-in Bag Drawer -->
+    <!-- Slide-in Bag Drawer -->
     <dialog class="bag-drawer" id="bag-drawer" aria-labelledby="bag-title">
       <div class="dialog-head">
         <div>
@@ -850,7 +973,7 @@
         </div>
         <button class="icon-button" type="button" data-close-dialog aria-label="Close bag">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-            <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+            <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
           </svg>
         </button>
       </div>
@@ -861,8 +984,8 @@
         <div class="bag-empty-illustration" aria-hidden="true">
           <svg viewBox="0 0 88 88" fill="none">
             <rect x="8" y="8" width="72" height="72" rx="18" fill="currentColor" fill-opacity="0.06" />
-            <path d="M28 34h32l3 29H25l3-29Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
-            <path d="M35 35v-5a9 9 0 0 1 18 0v5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            <path d="M28 34h32l3 29H25l3-29Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            <path d="M35 35v-5a9 9 0 0 1 18 0v5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
           </svg>
         </div>
         <h3>Your bag is empty</h3>
@@ -880,7 +1003,6 @@
         <p class="bag-summary-note">Saved locally in your browser.</p>
         <button class="button button-dark button-primary checkout-demo" id="checkout-demo" type="button">
           <span>Continue to checkout</span>
-          <span class="btn-arrow" aria-hidden="true">↗</span>
         </button>
         <p class="checkout-notice" id="checkout-notice" hidden>
           Preview checkout only — no payment details are requested and no order is placed.
@@ -897,7 +1019,7 @@
         </div>
         <button class="icon-button" type="button" data-close-dialog aria-label="Close dialog">
           <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-            <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+            <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
           </svg>
         </button>
       </div>

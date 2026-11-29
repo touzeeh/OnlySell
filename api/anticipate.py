@@ -40,6 +40,8 @@ class handler(BaseHTTPRequestHandler):
                     payload.get("request"),
                     overrides=payload.get("overrides"),
                     removed_fields=payload.get("removed_fields"),
+                    base_filters=payload.get("base_filters"),
+                    mode=str(payload.get("mode") or "final"),
                 ),
             )
         except (json.JSONDecodeError, UnicodeDecodeError):
