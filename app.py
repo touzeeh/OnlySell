@@ -4,102 +4,17 @@ import argparse
 import json
 import threading
 import traceback
-import uuid
 from http.server import SimpleHTTPRequestHandler, ThreadingHTTPServer
 from pathlib import Path
 from urllib.parse import urlsplit
 
-from my_agent import Agent
-from search import load_catalogue, search as catalogue_search
+from web_demo import DemoSession, catalogue_payload, run_anticipation
 
 
 ROOT = Path(__file__).resolve().parent
 SITE = ROOT / "site"
 SESSIONS: dict[str, "DemoSession"] = {}
 SESSIONS_LOCK = threading.RLock()
-CATALOGUE_LOCK = threading.Lock()
-CATALOGUE_PAYLOAD: dict | None = None
-
-
-class DemoTools:
-    """The same counted local search interface used by the benchmark evaluator."""
-
-    def __init__(self) -> None:
-        self.searches = 0
-        self.products: dict[str, dict] = {}
-
-    def search(self, query="", filters=None, k=10):
-        self.searches += 1
-        hits = catalogue_search(query, filters, k)
-        for product in hits:
-            self.products[product["product_id"]] = product
-        return hits
-
-    def record_search(self, n=1):
-        self.searches += n
-
-
-class DemoSession:
-    def __init__(self) -> None:
-        self.session_id = uuid.uuid4().hex
-        self.tools = DemoTools()
-        self.agent = Agent(self.tools)
-        self.agent.start(self.session_id)
-        self.words: list[str] = []
-        self.commit_id: str | None = None
-        self.final_id: str | None = None
-        self.finished = False
-        self.events: list[dict] = []
-
-    def observe(self, word: str) -> dict:
-        if self.finished:
-            raise ValueError("This request is already complete. Start a new one to continue.")
-        self.words.append(word)
-        output = self.agent.observe(word) or {}
-        commit_id = output.get("commit")
-        if commit_id and commit_id != self.commit_id:
-            self.commit_id = commit_id
-            self.events.append({"word": len(self.words), "product_id": commit_id})
-        return self.snapshot(output)
-
-    def finish(self) -> dict:
-        if not self.finished:
-            self.final_id = self.agent.finish() or self.commit_id
-            self.finished = True
-        return self.snapshot({"commit": self.final_id} if self.final_id else {})
-
-    def _product(self, product_id: str | None):
-        if not product_id:
-            return None
-        product = self.tools.products.get(product_id)
-        if not product:
-            return None
-        return {
-            "product_id": product["product_id"],
-            "title": product["title"],
-            "brand": product["brand"],
-            "category": product["category"],
-            "colour": product["colour"],
-            "size": product["size"],
-            "price": product["price"],
-            "description": product["description"],
-        }
-
-    def snapshot(self, output: dict | None = None) -> dict:
-        output = output or {}
-        product_id = self.final_id or self.commit_id
-        return {
-            "session_id": self.session_id,
-            "word_count": len(self.words),
-            "filters": output.get("filters", dict(self.agent.filters)),
-            "confidence": output.get("confidence", self.agent.last_confidence),
-            "search_count": self.tools.searches,
-            "commit_id": self.commit_id,
-            "product_id": product_id,
-            "product": self._product(product_id),
-            "events": list(self.events),
-            "finished": self.finished,
-        }
 
 
 class DemoHandler(SimpleHTTPRequestHandler):
@@ -120,35 +35,7 @@ class DemoHandler(SimpleHTTPRequestHandler):
         self.wfile.write(body)
 
     def _catalogue(self) -> dict:
-        global CATALOGUE_PAYLOAD
-        if CATALOGUE_PAYLOAD is None:
-            with CATALOGUE_LOCK:
-                if CATALOGUE_PAYLOAD is None:
-                    products = load_catalogue()
-                    categories: dict[str, int] = {}
-                    brands: set[str] = set()
-                    colours: set[str] = set()
-                    sizes: set[str] = set()
-                    for product in products:
-                        categories[product["category"]] = categories.get(product["category"], 0) + 1
-                        brands.add(product["brand"])
-                        colours.add(product["colour"])
-                        if product["size"]:
-                            sizes.add(product["size"])
-                    CATALOGUE_PAYLOAD = {
-                        "total_listings": len(products),
-                        "categories": [
-                            {"name": name, "listing_count": count}
-                            for name, count in sorted(categories.items(), key=lambda row: (-row[1], row[0]))
-                        ],
-                        "brands": sorted(brands, key=str.casefold),
-                        "colours": sorted(colours, key=str.casefold),
-                        "sizes": sorted(sizes, key=str.casefold),
-                        "price_min": min((product["price"] for product in products), default=0),
-                        "price_max": max((product["price"] for product in products), default=0),
-                        "products": products,
-                    }
-        return CATALOGUE_PAYLOAD
+        return catalogue_payload()
 
     def do_GET(self):
         path = urlsplit(self.path).path
@@ -173,6 +60,10 @@ class DemoHandler(SimpleHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(payload, dict):
                 raise ValueError("Send a JSON object for this demo action.")
+
+            if path == "/api/anticipate":
+                self._json(200, run_anticipation(payload.get("request")))
+                return
 
             if path == "/api/start":
                 session = DemoSession()

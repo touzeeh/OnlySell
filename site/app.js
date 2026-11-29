@@ -308,7 +308,7 @@ async function postJSON(path, payload = {}) {
       method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
     });
   } catch (_error) {
-    throw new Error("The local demo server is not responding. Start it with start-demo.bat, then reload this page.");
+    throw new Error("The demo service is not responding. Reload the page and try again.");
   }
   const result = await response.json().catch(() => ({}));
   if (!response.ok) throw new Error(result.error || "The agent could not complete that request. Try again.");
@@ -430,21 +430,26 @@ async function runAgent(event) {
   $("#request-input").disabled = true;
   $("#load-sample").disabled = true;
   $("#stream-status").textContent = "Listening to the request";
-  feedback.textContent = "The local agent is receiving one word at a time.";
+  feedback.textContent = "The AgentX service is processing your request word by word.";
   try {
-    const initial = await postJSON("/api/start");
+    const response = await postJSON("/api/anticipate", { request });
+    if (!Array.isArray(response.steps) || response.steps.length < 2) {
+      throw new Error("The agent returned an incomplete response. Try again.");
+    }
+    const initial = response.steps[0];
     state.agent.sessionId = initial.session_id;
     renderAgentSnapshot(initial);
-    for (const word of words) {
-      const result = await postJSON("/api/observe", { session_id: state.agent.sessionId, word });
-      state.agent.index += 1;
+    for (let index = 1; index < response.steps.length - 1; index += 1) {
+      const result = response.steps[index];
+      state.agent.index = Math.min(index, words.length);
       renderStream();
       renderAgentSnapshot(result);
       await delay(65);
     }
-    const result = await postJSON("/api/finish", { session_id: state.agent.sessionId });
+    const result = response.result || response.steps[response.steps.length - 1];
     state.agent.running = false;
     state.agent.finished = true;
+    state.agent.index = words.length;
     renderStream();
     renderAgentSnapshot(result);
     $("#run-agent").disabled = false;
@@ -563,7 +568,7 @@ async function init() {
     renderBag();
   } catch (error) {
     $("#product-grid").setAttribute("aria-busy", "false");
-    $("#results-count").textContent = `${error.message} Start the demo with start-demo.bat and reload the page.`;
+    $("#results-count").textContent = `${error.message} Reload the page to try again.`;
     $("#category-list").innerHTML = "";
     $("#category-chips").innerHTML = "";
   }

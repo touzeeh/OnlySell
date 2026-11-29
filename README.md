@@ -12,6 +12,19 @@ Ahead Market opens as a complete local storefront. Browse 416 styles from the su
 
 The catalogue contains 1,074 size-level listings across 16 categories and 18 brands. Product drawings are category illustrations because the supplied data contains no product photos. The bag is for demonstration only: checkout collects no payment details and places no order.
 
+## Put it online with Vercel
+
+The repository includes a Vercel configuration for the static storefront and its Python API. To publish it from GitHub:
+
+1. Push this repository to `touzeeh/agentx` on GitHub.
+2. In Vercel, create a project and import `touzeeh/agentx`.
+3. Keep the repository root as the project root. `vercel.json` sets `site/` as the static output and includes the catalogue for the Python functions.
+4. Deploy. No build command, dependency install, database, environment variable, or API key is required.
+
+Vercel serves the shop files from its CDN and runs the same Python agent in serverless functions. The browser sends one request to `/api/anticipate`; the function passes it through the agent word by word and returns the real intermediate snapshots for the interface to display. This keeps the hosted demo independent of server memory between requests. The catalogue endpoint is read-only and cacheable; each recommendation request is processed without creating a saved shopping session.
+
+The hosted agent uses the deterministic local parser by default. To enable the optional Claude fallback later, add `ANTHROPIC_API_KEY` and `AGENTX_USE_CLAUDE=1` as Vercel project environment variables. Never put the key in the repository or frontend. Vercel’s Python functions are documented at [Python Runtime](https://vercel.com/docs/functions/runtimes/python), and project output configuration is documented at [vercel.json](https://vercel.com/docs/project-configuration/vercel-json).
+
 ## Run it
 
 Requires Python 3.9 or later. The project uses only the Python standard library; there is nothing to install.
