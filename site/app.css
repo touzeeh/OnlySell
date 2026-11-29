@@ -4073,17 +4073,23 @@ dialog::backdrop {
   .mobile-search-toggle {
     display: grid;
   }
-  .header-search {
+  .header-search-container {
     display: none;
     grid-column: 1 / -1;
+    width: 100%;
+  }
+  .header-search {
     width: 100%;
   }
   .site-header.search-open .header-main {
     grid-template-columns: 1fr auto;
   }
+  .site-header.search-open .header-search-container {
+    display: block;
+    grid-column: 1 / -1;
+  }
   .site-header.search-open .header-search {
     display: flex;
-    grid-column: 1 / -1;
   }
   .header-search kbd,
   .submit-kbd-hint {
@@ -4502,4 +4508,298 @@ dialog::backdrop {
   .product-card:hover .product-media img {
     transform: none !important;
   }
+}
+
+
+/* ==========================================================================
+ * Polish & Micro-Interactions (v11)
+ * ========================================================================== */
+
+/* Lock result stage min-height to prevent vertical page jumps */
+.result-stage {
+  min-height: 224px;
+}
+
+/* Ready / Listening status pill */
+.agent-status-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 2px 9px;
+  border-radius: 999px;
+  font-size: 12px;
+  font-weight: 600;
+  color: var(--muted);
+  background: color-mix(in srgb, var(--ink) 6%, transparent);
+  transition: color 180ms ease, background-color 180ms ease;
+}
+
+.agent-status-pill[hidden] {
+  display: none;
+}
+
+.agent-status-pill .status-dot {
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: currentColor;
+}
+
+.agent-status-pill.is-listening {
+  color: var(--forest-ink);
+  background: var(--forest-soft);
+}
+
+.agent-status-pill.is-listening .status-dot {
+  animation: status-pulse 1.1s ease-in-out infinite;
+}
+
+@keyframes status-pulse {
+  0%, 100% {
+    transform: scale(1);
+    opacity: 0.55;
+  }
+  50% {
+    transform: scale(1.35);
+    opacity: 1;
+  }
+}
+
+/* Mid-sentence correction flash inside slot chips */
+.slot-chip.is-corrected {
+  animation: slot-correct-pop 360ms var(--ease);
+}
+
+.slot-prev-val {
+  opacity: 0.52;
+  margin-right: 6px;
+  text-decoration: line-through;
+  text-decoration-thickness: 1.5px;
+}
+
+.slot-next-val {
+  font-weight: 700;
+}
+
+@keyframes slot-correct-pop {
+  0% {
+    transform: scale(0.95);
+  }
+  55% {
+    transform: scale(1.03);
+  }
+  100% {
+    transform: scale(1);
+  }
+}
+
+/* Subtle idle token legend that brightens when active */
+.token-legend {
+  opacity: 0.45;
+  transition: opacity 200ms ease;
+}
+
+.token-legend.is-visible {
+  opacity: 1;
+}
+
+/* Muted pending trace steps until active or complete */
+.trace-step.is-pending {
+  opacity: 0.55;
+  transition: opacity 180ms ease, color 180ms ease;
+}
+
+/* Staggered match card reveal beats */
+@media (prefers-reduced-motion: no-preference) {
+  .result-stage.match-arrived .agent-product-media {
+    animation: stage-beat 300ms var(--ease) both;
+  }
+  .result-stage.match-arrived .agent-product-top,
+  .result-stage.match-arrived .agent-product-body h3,
+  .result-stage.match-arrived .agent-product-price-row {
+    animation: stage-beat 320ms var(--ease) 60ms both;
+  }
+  .result-stage.match-arrived .why-details,
+  .result-stage.match-arrived .agent-product-actions,
+  .result-stage.match-arrived .quick-refine-pills {
+    animation: stage-beat 340ms var(--ease) 115ms both;
+  }
+}
+
+@keyframes stage-beat {
+  from {
+    opacity: 0;
+    transform: translateY(8px);
+  }
+  to {
+    opacity: 1;
+    transform: translateY(0);
+  }
+}
+
+/* One-tap quick refinement pills */
+.quick-refine-pills {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 6px;
+  margin-top: 8px;
+}
+
+.quick-refine-label {
+  font-size: 12px;
+  color: var(--muted);
+  margin-right: 2px;
+}
+
+.quick-refine-chip {
+  font-size: 12.5px;
+  font-weight: 500;
+  padding: 5px 11px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--raised);
+  color: var(--ink);
+  cursor: pointer;
+  transition: transform 140ms var(--ease), border-color 140ms ease, background-color 140ms ease;
+}
+
+.quick-refine-chip:hover {
+  border-color: var(--forest);
+  background: var(--forest-soft);
+  transform: translateY(-1px);
+}
+
+/* Header instant search popover */
+.header-search-container {
+  position: relative;
+}
+
+.search-popover {
+  position: absolute;
+  top: calc(100% + 8px);
+  right: 0;
+  width: min(360px, calc(100vw - 32px));
+  background: var(--raised);
+  border: 1px solid var(--line);
+  border-radius: var(--radius-md);
+  box-shadow: var(--shadow-md);
+  padding: 8px;
+  z-index: 80;
+  animation: stage-beat 180ms var(--ease) both;
+}
+
+.search-popover[hidden] {
+  display: none;
+}
+
+.search-pop-cats {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  padding: 4px 4px 8px;
+  border-bottom: 1px solid var(--line);
+  margin-bottom: 6px;
+}
+
+.search-pop-cat {
+  font-size: 12px;
+  font-weight: 500;
+  padding: 4px 10px;
+  border-radius: 999px;
+  border: 1px solid var(--line);
+  background: var(--surface);
+  color: var(--ink);
+  cursor: pointer;
+  transition: border-color 140ms ease, background-color 140ms ease;
+}
+
+.search-pop-cat:hover {
+  border-color: var(--forest);
+  background: var(--forest-soft);
+}
+
+.search-pop-items {
+  display: grid;
+  gap: 4px;
+}
+
+.search-pop-item {
+  display: grid;
+  grid-template-columns: 38px minmax(0, 1fr) auto;
+  align-items: center;
+  gap: 10px;
+  width: 100%;
+  text-align: left;
+  padding: 6px;
+  border: 0;
+  border-radius: var(--radius-sm);
+  background: transparent;
+  color: var(--ink);
+  cursor: pointer;
+  transition: background-color 140ms ease;
+}
+
+.search-pop-item:hover {
+  background: var(--forest-soft);
+}
+
+.search-pop-item img {
+  width: 38px;
+  height: 48px;
+  object-fit: cover;
+  border-radius: 6px;
+}
+
+.search-pop-meta {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.search-pop-meta strong {
+  font-size: 13.5px;
+  white-space: nowrap;
+  overflow: hidden;
+  text-overflow: ellipsis;
+}
+
+.search-pop-meta span {
+  font-size: 12px;
+  color: var(--muted);
+}
+
+.search-pop-price {
+  font-size: 13.5px;
+  font-weight: 600;
+  color: var(--ink);
+}
+
+.search-pop-all {
+  width: 100%;
+  margin-top: 6px;
+  padding: 8px;
+  border: 0;
+  border-top: 1px solid var(--line);
+  background: transparent;
+  font-size: 13px;
+  font-weight: 600;
+  color: var(--forest-ink);
+  cursor: pointer;
+}
+
+.search-pop-all:hover {
+  text-decoration: underline;
+}
+
+.search-pop-empty {
+  padding: 12px;
+  font-size: 13.5px;
+  color: var(--muted);
+  text-align: center;
+}
+
+/* Smooth slide-up for mobile sticky bar */
+.mobile-focus-bar.is-visible {
+  animation: sheet-up 220ms var(--ease) both;
 }

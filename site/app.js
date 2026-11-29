@@ -718,6 +718,24 @@ function displaySlotValue(field, value) {
   return String(value);
 }
 
+function setAgentStatus(mode) {
+  const pill = $("#agent-status-pill");
+  const label = $("#agent-status-label");
+  const typingInd = $("#typing-indicator");
+  if (!pill || !label) return;
+  pill.classList.remove("is-ready", "is-listening");
+  if (mode === "thinking") {
+    pill.hidden = true;
+    if (typingInd) typingInd.hidden = false;
+  } else {
+    pill.hidden = false;
+    if (typingInd) typingInd.hidden = true;
+    const isListening = mode === "listening";
+    pill.classList.add(isListening ? "is-listening" : "is-ready");
+    label.textContent = isListening ? "Listening" : "Ready";
+  }
+}
+
 function renderSlotChips(filters = {}, { unknownBrand = null, listening = false, conflictingField = null } = {}) {
   let validCount = 0;
   let conflictValueCount = 0;
@@ -736,7 +754,7 @@ function renderSlotChips(filters = {}, { unknownBrand = null, listening = false,
     if (filled) validCount += 1;
     else if (isConflict && hasValue) conflictValueCount += 1;
 
-    const prevText = valEl.textContent;
+    const prevText = chip.dataset.lastVal || valEl.textContent;
     const prevFound = chip.classList.contains("is-found");
     const nextText = isUnknownBrand ? `${unknownBrand} (?)` : displaySlotValue(field, value);
 
@@ -745,20 +763,36 @@ function renderSlotChips(filters = {}, { unknownBrand = null, listening = false,
     chip.classList.toggle("is-listening", listening && !filled && !isConflict);
     chip.classList.toggle("is-empty", !listening && !filled && !isConflict);
 
-    chip.classList.remove("is-newly-found", "is-conflict-shake");
-    if (filled && (!prevFound || prevText !== nextText)) {
+    const isReplacement = filled && prevFound && prevText && prevText !== "Not heard" && prevText !== nextText;
+    chip.classList.remove("is-newly-found", "is-conflict-shake", "is-corrected");
+
+    if (isReplacement && !prefersReducedMotion()) {
+      void chip.offsetWidth;
+      chip.classList.add("is-corrected");
+      valEl.innerHTML = `<del class="slot-prev-val">${escapeHTML(prevText)}</del><span class="slot-next-val">${escapeHTML(nextText)}</span>`;
+      const settleText = nextText;
+      window.setTimeout(() => {
+        if (chip.dataset.lastVal === settleText) {
+          valEl.textContent = settleText;
+        }
+      }, 900);
+    } else if (filled && (!prevFound || prevText !== nextText)) {
       void chip.offsetWidth;
       chip.classList.add("is-newly-found");
+      valEl.textContent = nextText;
     } else if (isConflict) {
       void chip.offsetWidth;
       chip.classList.add("is-conflict-shake");
+      valEl.textContent = nextText;
+    } else {
+      valEl.textContent = nextText;
     }
 
+    chip.dataset.lastVal = filled ? nextText : "";
     if (iconEl) {
       iconEl.textContent = isConflict ? "?" : filled ? "✓" : "";
     }
     chip.title = isUnknownBrand ? `Brand: ${unknownBrand}, not in catalogue` : "";
-    valEl.textContent = nextText;
     if (removeBtn) removeBtn.hidden = (!filled && !isConflict) || state.agent.running;
   });
 
@@ -908,9 +942,31 @@ function renderAlternativesStrip(alternatives = [], heading = "Close alternative
     </div>`;
 }
 
-function renderFollowupAndFeedbackHTML() {
+function renderFollowupAndFeedbackHTML(data = {}) {
   const vote = state.agent.feedbackVote;
+  const prod = data?.product || null;
+  const slots = data?.slots || state.agent.filters || {};
+  const price = Number(prod?.price || 0);
+  const cheaperTarget = price > 600 ? Math.max(400, Math.floor((price - 250) / 100) * 100) : null;
+  const altColour = comparable(prod?.colour) === "black" ? "navy" : "black";
+  const pills = [
+    cheaperTarget ? { label: `Under ₹${cheaperTarget.toLocaleString("en-IN")}`, cmd: `under ${cheaperTarget}` } : null,
+    prod ? { label: `In ${altColour}`, cmd: `in ${altColour}` } : null,
+    slots.brand ? { label: "Any brand", action: "drop-brand" } : null,
+  ].filter(Boolean);
+
   return `
+    ${pills.length ? `
+      <div class="quick-refine-pills" role="group" aria-label="Quick refinements">
+        <span class="quick-refine-label">Quick tweak:</span>
+        ${pills
+          .map((p) =>
+            p.action === "drop-brand"
+              ? `<button type="button" class="quick-refine-chip" data-slot-remove="brand">${escapeHTML(p.label)}</button>`
+              : `<button type="button" class="quick-refine-chip" data-quick-refine="${escapeHTML(p.cmd)}">${escapeHTML(p.label)}</button>`
+          )
+          .join("")}
+      </div>` : ""}
     <div class="result-followup-row">
       <form class="followup-form" id="followup-form">
         <label class="visually-hidden" for="followup-input">Follow-up refinement</label>
@@ -1120,7 +1176,7 @@ function renderResultStage(uiState, data = {}) {
       </div>
     </article>
     ${isPreview ? "" : renderAlternativesStrip(data.alternatives || [])}
-    ${isPreview ? "" : renderFollowupAndFeedbackHTML()}`;
+    ${isPreview ? "" : renderFollowupAndFeedbackHTML(data)}`;
 }
 
 /* --------------------------------------------------------------------------
@@ -1214,6 +1270,8 @@ async function runLivePreview(text) {
   const reqSeq = state.agent.requestSeq;
   const trimmed = text.trim();
   if (!trimmed) {
+    setAgentStatus("ready");
+    $("#token-legend")?.classList.toggle("is-visible", state.agent.inputFocused);
     renderTokenHighlights("", []);
     renderSlotChips({});
     renderNarrowingMeter([state.styles.length || 416]);
@@ -1236,8 +1294,7 @@ async function runLivePreview(text) {
   const controller = new AbortController();
   state.agent.abortController = controller;
 
-  const typingInd = $("#typing-indicator");
-  if (typingInd) typingInd.hidden = false;
+  setAgentStatus("thinking");
 
   try {
     const res = await postAnticipate({ request: trimmed, mode: "preview" }, controller.signal);
@@ -1265,7 +1322,7 @@ async function runLivePreview(text) {
   } catch (err) {
     if (err.name === "AbortError") return;
   } finally {
-    if (typingInd && !controller.signal.aborted) typingInd.hidden = true;
+    if (!controller.signal.aborted) setAgentStatus(trimmed ? "listening" : "ready");
   }
 }
 
@@ -1312,7 +1369,7 @@ async function runFullSubmit({ preserveAdjustments = false, baseFilters = null, 
   btn.disabled = true;
   btn.classList.add("is-loading");
   $("#run-label").textContent = "Matching…";
-  $("#typing-indicator").hidden = false;
+  setAgentStatus("thinking");
   $("#ghost-overlay").innerHTML = "";
   $("#ghost-hint").hidden = true;
   $("#prediction-strip").hidden = true;
@@ -1366,7 +1423,7 @@ async function runFullSubmit({ preserveAdjustments = false, baseFilters = null, 
     state.agent.running = false;
     btn.disabled = false;
     btn.classList.remove("is-loading");
-    $("#typing-indicator").hidden = true;
+    setAgentStatus("ready");
   }
 }
 
@@ -1378,31 +1435,41 @@ function typePromptAndRun(text) {
   state.agent.removedFields = [];
   state.agent.activeBaseFilters = null;
   $("#dev-state-switcher").value = "";
+  $("#token-legend")?.classList.add("is-visible");
 
   if (prefersReducedMotion()) {
     input.value = text;
     updateWordCounts(text);
     const local = analyzeTokensLocally(text);
     renderTokenHighlights(text, local.spans);
+    const { trail } = computeLocalNarrowing(local.slots);
+    renderNarrowingMeter(trail);
     runFullSubmit();
     return;
   }
 
+  const words = String(text || "").trim().split(/\s+/).filter(Boolean);
   input.value = "";
+  renderNarrowingMeter([state.styles.length || 416]);
+  renderSlotChips({}, { listening: true });
+  setAgentStatus("listening");
+
   let idx = 0;
   state.agent.typingSimTimer = window.setInterval(() => {
     idx += 1;
-    const slice = text.slice(0, idx);
+    const slice = words.slice(0, idx).join(" ");
     input.value = slice;
     updateWordCounts(slice);
     const local = analyzeTokensLocally(slice);
     renderTokenHighlights(slice, local.spans);
     renderSlotChips(local.slots, { unknownBrand: local.unknownBrand, listening: true });
-    if (idx >= text.length) {
+    const { trail } = computeLocalNarrowing(local.slots);
+    renderNarrowingMeter(trail);
+    if (idx >= words.length) {
       window.clearInterval(state.agent.typingSimTimer);
       runFullSubmit();
     }
-  }, 18);
+  }, 75);
 }
 
 /* --------------------------------------------------------------------------
@@ -1766,8 +1833,34 @@ function renderShop() {
   const visible = getVisibleStyles();
   const shown = visible.slice(0, state.visibleCount);
   const grid = $("#product-grid");
+  const prevRects = new Map();
+  if (!prefersReducedMotion()) {
+    $$(".product-card[data-style-id]", grid).forEach((el) => {
+      prevRects.set(el.dataset.styleId, el.getBoundingClientRect());
+    });
+  }
+
   grid.innerHTML = shown.map(productCard).join("");
   grid.setAttribute("aria-busy", "false");
+
+  if (!prefersReducedMotion() && prevRects.size) {
+    $$(".product-card[data-style-id]", grid).forEach((el) => {
+      const oldRect = prevRects.get(el.dataset.styleId);
+      if (!oldRect) return;
+      const newRect = el.getBoundingClientRect();
+      const dx = oldRect.left - newRect.left;
+      const dy = oldRect.top - newRect.top;
+      if (Math.abs(dx) > 2 || Math.abs(dy) > 2) {
+        el.animate(
+          [
+            { transform: `translate(${dx}px, ${dy}px)` },
+            { transform: "translate(0, 0)" },
+          ],
+          { duration: 280, easing: "cubic-bezier(0.22, 1, 0.36, 1)" }
+        );
+      }
+    });
+  }
   $("#results-count").textContent = visible.length
     ? `Showing ${shown.length} of ${visible.length.toLocaleString("en-IN")} styles`
     : "Showing 0 styles";
@@ -2064,6 +2157,9 @@ function bindEvents() {
     state.agent.removedFields = [];
     state.agent.activeBaseFilters = null;
     updateWordCounts(input.value);
+    const hasVal = Boolean(input.value.trim());
+    $("#token-legend")?.classList.toggle("is-visible", state.agent.inputFocused || hasVal);
+    setAgentStatus(hasVal ? "listening" : "ready");
 
     const local = analyzeTokensLocally(input.value);
     renderTokenHighlights(input.value, local.spans);
@@ -2082,6 +2178,7 @@ function bindEvents() {
 
   input.addEventListener("focus", () => {
     state.agent.inputFocused = true;
+    $("#token-legend")?.classList.add("is-visible");
     state.agent.updateMobileFocusBar?.();
   });
 
@@ -2089,6 +2186,7 @@ function bindEvents() {
     window.setTimeout(() => {
       if (document.activeElement?.id !== "mobile-focus-submit") {
         state.agent.inputFocused = false;
+        $("#token-legend")?.classList.toggle("is-visible", Boolean(input.value.trim()));
         state.agent.updateMobileFocusBar?.();
       }
     }, 160);
@@ -2175,17 +2273,90 @@ function bindEvents() {
   const header = $("#top");
   const mobileSearchBtn = $("#mobile-search-toggle");
 
+  const renderSearchPopover = (query) => {
+    const pop = $("#header-search-popover");
+    if (!pop) return;
+    const q = comparable(query);
+    if (q.length < 2) {
+      pop.hidden = true;
+      pop.innerHTML = "";
+      return;
+    }
+
+    const matchedCats = state.categories
+      .map((c) => c.name || c)
+      .filter((name) => comparable(name).includes(q))
+      .slice(0, 3);
+
+    const matchedStyles = state.styles
+      .filter((s) => comparable([s.title, s.brand, s.category, s.colour].join(" ")).includes(q))
+      .slice(0, 4);
+
+    if (!matchedCats.length && !matchedStyles.length) {
+      pop.hidden = false;
+      pop.innerHTML = `<div class="search-pop-empty">No quick matches for “${escapeHTML(query)}”</div>`;
+      return;
+    }
+
+    pop.hidden = false;
+    pop.innerHTML = `
+      ${matchedCats.length ? `
+        <div class="search-pop-cats">
+          ${matchedCats
+            .map((c) => `<button type="button" class="search-pop-cat" data-pop-category="${escapeHTML(c)}">${escapeHTML(c)}</button>`)
+            .join("")}
+        </div>` : ""}
+      <div class="search-pop-items">
+        ${matchedStyles
+          .map(
+            (s) => `
+          <button type="button" class="search-pop-item" role="option" data-action="details" data-style-id="${escapeHTML(s.id)}">
+            ${productPictureHTML(s, { width: 38, height: 48 })}
+            <span class="search-pop-meta">
+              <strong>${escapeHTML(s.title)}</strong>
+              <span>${escapeHTML(s.brand)} · ${escapeHTML(s.colour)}</span>
+            </span>
+            <strong class="search-pop-price">${money(s.price)}</strong>
+          </button>`
+          )
+          .join("")}
+      </div>
+      <button type="button" class="search-pop-all" id="search-pop-view-all">View all results in catalogue ↘</button>`;
+  };
+
   searchInput.addEventListener("input", (e) => {
     state.filters.query = e.target.value;
     searchClear.hidden = !e.target.value;
     state.visibleCount = PAGE_SIZE;
     renderShop();
+    renderSearchPopover(e.target.value);
+  });
+
+  searchInput.addEventListener("focus", () => {
+    if (searchInput.value.trim().length >= 2) renderSearchPopover(searchInput.value);
+  });
+
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Enter" && searchInput.value.trim()) {
+      e.preventDefault();
+      const pop = $("#header-search-popover");
+      if (pop) pop.hidden = true;
+      $("#shop")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    } else if (e.key === "Escape") {
+      const pop = $("#header-search-popover");
+      if (pop) pop.hidden = true;
+    }
   });
 
   searchClear.addEventListener("click", () => {
     searchInput.value = "";
     state.filters.query = "";
     searchClear.hidden = true;
+    const pop = $("#header-search-popover");
+    if (pop) {
+      pop.hidden = true;
+      pop.innerHTML = "";
+    }
     state.visibleCount = PAGE_SIZE;
     renderShop();
     searchInput.focus();
@@ -2240,11 +2411,15 @@ function bindEvents() {
     state.filters.sort = e.target.value;
     renderShop();
   });
+  let budgetDebounceTimer = null;
   $("#budget-filter").addEventListener("input", (e) => {
     state.filters.maxPrice = Number(e.target.value);
     $("#budget-value").textContent = money(state.filters.maxPrice);
-    state.visibleCount = PAGE_SIZE;
-    renderShop();
+    window.clearTimeout(budgetDebounceTimer);
+    budgetDebounceTimer = window.setTimeout(() => {
+      state.visibleCount = PAGE_SIZE;
+      renderShop();
+    }, 120);
   });
 
   $("#open-mobile-filters")?.addEventListener("click", (e) => {
@@ -2299,6 +2474,29 @@ function bindEvents() {
     }
   });
 
+  const behindDemo = $("#behind-the-demo");
+  behindDemo?.addEventListener("toggle", () => {
+    if (!behindDemo.open || prefersReducedMotion() || behindDemo.dataset.counted === "1") return;
+    behindDemo.dataset.counted = "1";
+    const specs = [
+      { idx: 0, end: 300, fmt: (v) => `${Math.round(v)} / 300` },
+      { idx: 1, end: 42.2, fmt: (v) => `${v.toFixed(1)} / 100` },
+      { idx: 3, end: 1.0, fmt: (v) => v.toFixed(2) },
+    ];
+    const dts = $$(".behind-demo-stats dt", behindDemo);
+    const t0 = performance.now();
+    const dur = 520;
+    const step = (now) => {
+      const p = Math.min(1, (now - t0) / dur);
+      const eased = 1 - Math.pow(1 - p, 3);
+      specs.forEach(({ idx, end, fmt }) => {
+        if (dts[idx]) dts[idx].textContent = fmt(end * eased);
+      });
+      if (p < 1) requestAnimationFrame(step);
+    };
+    requestAnimationFrame(step);
+  });
+
   document.addEventListener("click", handleDocumentClick);
 }
 
@@ -2315,6 +2513,31 @@ function handleDocumentClick(event) {
   if (colourPop && !colourPop.hidden && colourWrap && !colourWrap.contains(event.target)) {
     colourPop.hidden = true;
     $("#colour-dropdown-trigger")?.setAttribute("aria-expanded", "false");
+  }
+
+  const searchCont = $("#header-search-container");
+  const searchPop = $("#header-search-popover");
+  if (searchPop && !searchPop.hidden && searchCont && !searchCont.contains(event.target)) {
+    searchPop.hidden = true;
+  }
+
+  const popCat = event.target.closest("[data-pop-category]");
+  if (popCat) {
+    state.filters.category = popCat.dataset.popCategory || "";
+    state.filters.query = "";
+    $("#shop-search").value = "";
+    $("#search-clear").hidden = true;
+    if (searchPop) searchPop.hidden = true;
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
+    $("#shop")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    return;
+  }
+
+  if (event.target.closest("#search-pop-view-all")) {
+    if (searchPop) searchPop.hidden = true;
+    $("#shop")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    return;
   }
 
   const hcItem = event.target.closest("[data-hard-case]");
@@ -2347,6 +2570,12 @@ function handleDocumentClick(event) {
     const val = clarifyBtn.dataset.clarifyVal;
     state.agent.overrides[field] = val;
     runFullSubmit({ preserveAdjustments: true, baseFilters: state.agent.filters });
+    return;
+  }
+
+  const quickRefine = event.target.closest("[data-quick-refine]");
+  if (quickRefine) {
+    runFullSubmit({ baseFilters: state.agent.filters, overrideText: quickRefine.dataset.quickRefine });
     return;
   }
 
@@ -2461,7 +2690,11 @@ function handleDocumentClick(event) {
   }
 
   const { action, styleId, productId } = control.dataset;
-  if (action === "details") openDetails(styleId, productId || "", control);
+  if (action === "details") {
+    const sp = $("#header-search-popover");
+    if (sp) sp.hidden = true;
+    openDetails(styleId, productId || "", control);
+  }
   else if (action === "card-size-pick") {
     state.selectedCardSize.set(styleId, productId);
     renderShop();
