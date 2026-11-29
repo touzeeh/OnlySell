@@ -34,7 +34,14 @@ class handler(BaseHTTPRequestHandler):
             payload = json.loads(self.rfile.read(length) or b"{}")
             if not isinstance(payload, dict):
                 raise ValueError("Send a JSON object for this demo action.")
-            self._json(200, run_anticipation(payload.get("request")))
+            self._json(
+                200,
+                run_anticipation(
+                    payload.get("request"),
+                    overrides=payload.get("overrides"),
+                    removed_fields=payload.get("removed_fields"),
+                ),
+            )
         except (json.JSONDecodeError, UnicodeDecodeError):
             self._json(400, {"error": "The demo could not read that request. Try it again."})
         except ValueError as exc:

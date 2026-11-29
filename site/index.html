@@ -3,147 +3,907 @@
   <head>
     <meta charset="utf-8" />
     <meta name="viewport" content="width=device-width, initial-scale=1" />
-    <meta name="theme-color" content="#f4f2eb" />
-    <meta name="description" content="Browse OnlySell and try a shopping agent that turns an unfinished request into a catalogue match." />
-    <title>OnlySell — find the piece you mean</title>
-    <link rel="icon" type="image/svg+xml" href="/onlysell-icon.svg?v=onlysell-2" />
-    <link rel="stylesheet" href="/app.css?v=onlysell-2" />
-    <script src="/app.js?v=onlysell-2" defer></script>
+    <meta name="theme-color" content="#f4f2eb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131614" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="description"
+      content="OnlySell — an editorial apparel and accessories shop with an AI matchmaker that turns any unfinished note into a curated catalogue pick across 416 styles."
+    />
+    <title>OnlySell — AI Shopping Matchmaker &amp; Curated Apparel</title>
+
+    <!-- Open Graph & social sharing -->
+    <meta property="og:type" content="website" />
+    <meta property="og:site_name" content="OnlySell" />
+    <meta property="og:title" content="OnlySell — Still figuring it out? We’ll find it with you." />
+    <meta
+      property="og:description"
+      content="Start with a colour, size, brand, or budget. OnlySell searches 416 curated styles across 16 categories and explains why your match fits."
+    />
+    <meta property="og:url" content="https://www.onlysell.xyz/" />
+    <meta property="og:image" content="https://www.onlysell.xyz/images/og-image.jpg" />
+    <meta property="og:image:width" content="1200" />
+    <meta property="og:image:height" content="630" />
+    <meta property="og:image:alt" content="OnlySell editorial storefront showing curated kurta, running shoes, and waxed canvas backpack" />
+    <meta name="twitter:card" content="summary_large_image" />
+    <meta name="twitter:title" content="OnlySell — AI Shopping Matchmaker" />
+    <meta name="twitter:description" content="Describe what you have in mind and explore 416 curated apparel and accessory styles." />
+    <meta name="twitter:image" content="https://www.onlysell.xyz/images/og-image.jpg" />
+
+    <!-- Favicons -->
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/onlysell-icon.svg?v=onlysell-4" />
+    <link rel="apple-touch-icon" href="/apple-touch-icon.png" />
+
+    <!-- Editorial typography (non-render-blocking load) -->
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      />
+    </noscript>
+
+    <link rel="stylesheet" href="/app.css?v=onlysell-6" />
+    <link rel="preload" as="image" href="/images/products/kurtas.avif" type="image/avif" fetchpriority="high" />
+    <script src="/app.js?v=onlysell-6" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#shop">Skip to the shop</a>
-    <header class="site-header" id="top">
-      <div class="header-main page-width">
-        <a class="brand" href="#top" aria-label="OnlySell home">
-          <span class="brand-mark" aria-hidden="true"><svg viewBox="0 0 40 40" fill="none"><path d="M31 8.5H18.2c-5.5 0-9 2.7-9 6.5 0 3.5 3.2 5.2 8.7 6 5.8.8 8.8 2.6 8.8 6.4 0 4-3.8 6.8-9.8 6.8H9" stroke="currentColor" stroke-width="3.1" stroke-linecap="round"/><circle cx="31" cy="8.5" r="3.3" fill="#a23f31"/></svg></span>
-          <span class="brand-copy"><strong>OnlySell</strong></span>
-        </a>
-        <nav class="primary-nav" aria-label="Main navigation">
-          <a href="#shop">Shop</a>
-          <a href="#ask">Find a match</a>
-          <a href="#how-it-works">How it works</a>
-        </nav>
-        <label class="header-search">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="10.7" cy="10.7" r="6.7" stroke="currentColor" stroke-width="1.6"/><path d="m15.8 15.8 4.4 4.4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round"/></svg>
-          <span class="visually-hidden">Search the catalogue</span>
-          <input id="shop-search" type="search" placeholder="Search the catalogue" autocomplete="off" />
-        </label>
-        <button class="bag-button" id="open-bag" type="button" aria-haspopup="dialog" aria-controls="bag-dialog">
-          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M5 8h14l1.3 12H3.7L5 8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M8.5 9V6a3.5 3.5 0 0 1 7 0v3" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
-          <span>Bag</span><span class="bag-count" id="bag-count">0</span>
+
+    <!-- 1. Slim dismissible demo notice banner -->
+    <div class="demo-banner" id="demo-banner" role="region" aria-label="Demo notice">
+      <div class="demo-banner-inner page-width">
+        <p>
+          <strong>Demo store:</strong> Browsing and your bag stay in this browser — no real orders or payments are placed.
+        </p>
+        <button
+          class="demo-banner-close"
+          id="dismiss-demo-banner"
+          type="button"
+          aria-label="Dismiss demo notice"
+        >
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+            <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+          </svg>
         </button>
       </div>
-      <nav class="category-nav page-width" aria-label="Shop by category" id="category-nav">
+    </div>
+
+    <div class="header-sentinel" id="header-sentinel" aria-hidden="true"></div>
+
+    <!-- 2. Sticky Header -->
+    <header class="site-header" id="top">
+      <div class="header-main page-width">
+        <a class="brand" href="#hero" aria-label="OnlySell home">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <path
+                d="M31 8.5H18.2c-5.5 0-9 2.7-9 6.5 0 3.5 3.2 5.2 8.7 6 5.8.8 8.8 2.6 8.8 6.4 0 4-3.8 6.8-9.8 6.8H9"
+                stroke="currentColor"
+                stroke-width="3.1"
+                stroke-linecap="round"
+              />
+              <circle cx="31" cy="8.5" r="3.3" fill="#a23f31" />
+            </svg>
+          </span>
+          <span class="brand-copy"><strong>OnlySell</strong></span>
+        </a>
+
+        <nav class="primary-nav" aria-label="Main navigation">
+          <a href="#shop" data-nav="shop">Shop</a>
+          <a href="#ask" data-nav="ask">Find my match</a>
+          <a href="#how-it-works" data-nav="how-it-works">How it works</a>
+        </nav>
+
+        <div class="header-actions">
+          <button
+            class="mobile-search-toggle"
+            id="mobile-search-toggle"
+            type="button"
+            aria-label="Search the catalogue"
+            aria-expanded="false"
+            aria-controls="header-search-wrap"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <circle cx="10.7" cy="10.7" r="6.7" stroke="currentColor" stroke-width="1.65" />
+              <path d="m15.8 15.8 4.4 4.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+            </svg>
+          </button>
+
+          <label class="header-search" id="header-search-wrap">
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <circle cx="10.7" cy="10.7" r="6.7" stroke="currentColor" stroke-width="1.65" />
+              <path d="m15.8 15.8 4.4 4.4" stroke="currentColor" stroke-width="1.65" stroke-linecap="round" />
+            </svg>
+            <span class="visually-hidden">Search styles, brands, or colours</span>
+            <input
+              id="shop-search"
+              type="search"
+              placeholder="Search styles, brands"
+              autocomplete="off"
+              aria-keyshortcuts="/"
+            />
+            <button
+              class="search-clear"
+              id="search-clear"
+              type="button"
+              aria-label="Clear search"
+              hidden
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+              </svg>
+            </button>
+            <kbd aria-hidden="true" title="Press / to focus search">/</kbd>
+          </label>
+
+          <button
+            class="bag-button"
+            id="open-bag"
+            type="button"
+            aria-haspopup="dialog"
+            aria-controls="bag-drawer"
+            aria-label="Open bag, 0 items"
+          >
+            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <path d="M5 8h14l1.3 12H3.7L5 8Z" stroke="currentColor" stroke-width="1.55" stroke-linejoin="round" />
+              <path d="M8.5 9V6a3.5 3.5 0 0 1 7 0v3" stroke="currentColor" stroke-width="1.55" stroke-linecap="round" />
+            </svg>
+            <span class="bag-label">Bag</span>
+            <span class="bag-count" id="bag-count" data-count="0" aria-live="polite">0</span>
+          </button>
+        </div>
+      </div>
+
+      <nav class="category-nav page-width" aria-label="Quick category browse" id="category-nav">
         <span class="category-nav-label">Browse</span>
-        <div class="category-nav-items" id="category-list"><span class="nav-loading">Loading categories</span></div>
+        <div class="category-nav-items" id="category-list">
+          <span class="skeleton-pill" aria-hidden="true"></span>
+          <span class="skeleton-pill" aria-hidden="true"></span>
+          <span class="skeleton-pill" aria-hidden="true"></span>
+          <span class="skeleton-pill" aria-hidden="true"></span>
+          <span class="skeleton-pill" aria-hidden="true"></span>
+          <span class="skeleton-pill" aria-hidden="true"></span>
+        </div>
       </nav>
     </header>
 
-    <main>
-      <section class="hero page-width" aria-labelledby="page-title">
+    <main id="main-content">
+      <!-- 3. Hero Section -->
+      <section class="hero page-width" id="hero" aria-labelledby="page-title">
         <div class="hero-copy">
-          <h1 id="page-title">Still figuring it out?<br /><span>We’ll find it with you.</span></h1>
-          <p class="hero-deck">Start with a colour, a size, a feeling, or a budget. OnlySell listens for what matters and finds the closest piece in the collection.</p>
+          <p class="section-eyebrow">Editorial catalogue · AI matchmaker</p>
+          <h1 id="page-title">
+            Still figuring it out?<br /><span>We’ll find it with you.</span>
+          </h1>
+          <p class="hero-deck">
+            Start with a colour, size, brand, or budget — OnlySell searches our full catalogue to bring forward the closest match.
+          </p>
           <div class="hero-links">
-            <a class="button button-dark" href="#ask">Find your match <span aria-hidden="true">↘</span></a>
-            <a class="text-link" href="#shop">Browse the catalogue</a>
+            <a class="button button-dark button-primary" href="#ask">
+              <span>Find my match</span>
+              <span class="btn-arrow" aria-hidden="true">↘</span>
+            </a>
+            <a class="button button-outline button-sweep" href="#shop">
+              <span>Browse the catalogue</span>
+            </a>
           </div>
-          <dl class="store-facts" aria-label="Demo catalogue facts">
-            <div><dt id="style-count">416</dt><dd>styles</dd></div>
-            <div><dt id="listing-count">1,074</dt><dd>size-level listings</dd></div>
-            <div><dt id="category-count">16</dt><dd>categories</dd></div>
+          <dl class="store-facts" id="store-facts" aria-label="Catalogue overview">
+            <div>
+              <dt id="style-count" data-target="416">416</dt>
+              <dd>styles</dd>
+            </div>
+            <div>
+              <dt id="listing-count" data-target="1074">1,074</dt>
+              <dd>listings</dd>
+            </div>
+            <div>
+              <dt id="category-count" data-target="16">16</dt>
+              <dd>categories</dd>
+            </div>
           </dl>
         </div>
 
-        <section class="agent-panel" id="ask" aria-labelledby="ask-title">
-          <div class="agent-panel-top">
-            <div class="agent-kicker"><span class="agent-kicker-mark" aria-hidden="true">01</span><p class="agent-label">A little help finding it</p></div>
-            <span class="agent-local"><span aria-hidden="true"></span> Collection ready</span>
+        <div class="hero-visual" aria-label="Selected styles from the OnlySell catalogue">
+          <div class="hero-collage">
+            <figure class="collage-card collage-tall">
+              <picture>
+                <source srcset="/images/products/kurtas.avif" type="image/avif" />
+                <img
+                  src="/images/products/kurtas.webp"
+                  alt="Ivory handloom straight kurta on a wooden hanger"
+                  width="480"
+                  height="600"
+                  fetchpriority="high"
+                />
+              </picture>
+              <figcaption>Kurtas · from ₹899</figcaption>
+            </figure>
+            <figure class="collage-card collage-top">
+              <picture>
+                <source srcset="/images/products/running-shoes.avif" type="image/avif" />
+                <img
+                  src="/images/products/running-shoes.webp"
+                  alt="Forest green and cream lightweight running shoe"
+                  width="480"
+                  height="600"
+                  fetchpriority="high"
+                />
+              </picture>
+              <figcaption>Running shoes · UK 6–11</figcaption>
+            </figure>
+            <figure class="collage-card collage-bottom">
+              <picture>
+                <source srcset="/images/products/backpacks.avif" type="image/avif" />
+                <img
+                  src="/images/products/backpacks.webp"
+                  alt="Olive waxed canvas 18L daypack backpack"
+                  width="480"
+                  height="600"
+                  fetchpriority="high"
+                />
+              </picture>
+              <figcaption>Backpacks · 18 brands</figcaption>
+            </figure>
           </div>
-          <div class="agent-title-row"><div><h2 id="ask-title">What are you looking for?</h2><p class="agent-intro">A few details are enough to get started.</p></div><span class="agent-step">YOUR NOTE</span></div>
-          <form id="request-form">
-            <label class="request-label" for="request-input">Describe the piece</label>
-            <textarea id="request-input" rows="3" maxlength="400" spellcheck="false" aria-describedby="request-hint" placeholder="For example: navy track pants, XXL, under ₹2,500">looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it</textarea>
-            <div class="request-row">
-              <button class="sample-link" id="load-sample" type="button">Try another example</button>
-              <button class="button button-accent" id="run-agent" type="submit"><span id="run-label">Find my match</span><span aria-hidden="true">↗</span></button>
-            </div>
-          </form>
-          <p class="request-hint" id="request-hint">Your request is matched against the supplied collection.</p>
-          <div class="agent-response">
-            <div class="agent-response-heading"><span>HOW IT’S TAKING SHAPE</span><span class="agent-response-note">Word by word</span></div>
-            <div class="agent-progress" aria-hidden="true"><span id="agent-progress-bar"></span></div>
-            <div class="agent-stream" aria-label="Request as heard by the agent">
-              <div class="stream-meta"><span id="stream-status" role="status" aria-live="polite">Ready when you are</span><span id="stream-count">0 words</span></div>
-              <div class="stream-tape" id="stream-tape" aria-live="off"><span class="stream-placeholder">Your note will show here as it arrives.</span></div>
-            </div>
-            <div class="agent-reading">
-              <div class="reading-head"><h3>Details we’ve picked up</h3><span id="reading-count">0 of 5</span></div>
-              <dl class="reading-list" id="reading-list">
-                <div data-field="category"><dt>Category</dt><dd>Not heard yet</dd></div>
-                <div data-field="colour"><dt>Colour</dt><dd>Not heard yet</dd></div>
-                <div data-field="size"><dt>Size</dt><dd>Not heard yet</dd></div>
-                <div data-field="brand"><dt>Brand</dt><dd>Not heard yet</dd></div>
-                <div data-field="max_price"><dt>Budget</dt><dd>Not heard yet</dd></div>
-              </dl>
-            </div>
-            <div class="agent-match" id="agent-match" aria-live="off">
-              <div class="match-empty"><span class="match-rule" aria-hidden="true"></span><div><p class="match-title">Your match will appear here</p><p>We’ll show what fits and why.</p></div></div>
-            </div>
-          </div>
-          <p class="agent-feedback" id="agent-feedback" role="status" aria-live="polite">No account or API key needed.</p>
-        </section>
+        </div>
       </section>
 
+      <!-- 4. Agent Section ("Find my match") -->
+      <section class="agent-section page-width" id="ask" aria-labelledby="ask-title">
+        <div class="section-heading agent-section-head">
+          <div>
+            <p class="section-eyebrow">Find my match</p>
+            <h2 id="ask-title">Tell us what you’re looking for</h2>
+          </div>
+          <p class="section-lead">
+            Describe a piece in plain words, even if you are still deciding. Searches our full catalogue.
+          </p>
+        </div>
+
+        <div class="agent-workbench">
+          <!-- Left: Form Card -->
+          <div class="agent-card agent-form-card">
+            <div class="agent-card-top">
+              <span class="agent-status-pill">
+                <span class="status-dot" aria-hidden="true"></span>
+                Catalogue ready
+              </span>
+              <span class="agent-word-live" id="input-word-count">0 words</span>
+            </div>
+
+            <form id="request-form" novalidate>
+              <div class="field-group" id="note-field-group">
+                <label class="request-label" for="request-input">Describe the piece</label>
+                <textarea
+                  id="request-input"
+                  rows="3"
+                  maxlength="400"
+                  spellcheck="false"
+                  aria-describedby="request-hint request-error"
+                  placeholder="For example: looking for Pacevo trackpants XXL up to ₹2,500 in navy blue"
+                ></textarea>
+              </div>
+
+              <p class="request-error" id="request-error" role="alert" hidden></p>
+
+              <div class="example-chips-block">
+                <p class="example-chips-label">Try an example</p>
+                <div class="example-chips" role="group" aria-label="Example shopping requests">
+                  <button
+                    class="example-chip"
+                    type="button"
+                    data-example="looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it"
+                  >
+                    Navy Pacevo trackpants, XXL under ₹2,500
+                  </button>
+                  <button
+                    class="example-chip"
+                    type="button"
+                    data-example="show me olive Urbanyx slides size 6 under 800"
+                  >
+                    Olive Urbanyx slides, UK 6 under ₹800
+                  </button>
+                  <button
+                    class="example-chip"
+                    type="button"
+                    data-example="maroon Tanaro kurta size XS max 1,500"
+                  >
+                    Maroon Tanaro kurta, XS under ₹1,500
+                  </button>
+                  <button
+                    class="example-chip"
+                    type="button"
+                    data-example="Sonquil blue headphones under 7,500"
+                  >
+                    Sonquil blue headphones under ₹7,500
+                  </button>
+                </div>
+              </div>
+
+              <div class="request-row">
+                <button class="button-ghost-link" id="load-sample" type="button">
+                  Try another example
+                </button>
+                <button class="button button-accent button-primary" id="run-agent" type="submit">
+                  <span class="btn-spinner" aria-hidden="true"></span>
+                  <span class="btn-check" aria-hidden="true">✓</span>
+                  <span id="run-label">Find my match</span>
+                  <span class="btn-arrow" aria-hidden="true">↗</span>
+                </button>
+              </div>
+            </form>
+
+            <p class="request-hint" id="request-hint">
+              Searches our full catalogue. You can mention any mix of category, colour, size, brand, or budget.
+            </p>
+          </div>
+
+          <!-- Right: Live Details & Result Card -->
+          <div class="agent-card agent-live-card" id="agent-live-card">
+            <div class="agent-stream" aria-label="Request as read by OnlySell">
+              <div class="stream-meta">
+                <span class="stream-heading">How it’s taking shape</span>
+                <span class="stream-mode">Word by word</span>
+              </div>
+              <div class="agent-progress" aria-hidden="true">
+                <span id="agent-progress-bar"></span>
+              </div>
+              <div class="stream-status-row">
+                <span id="stream-status" role="status" aria-live="polite">Ready when you are</span>
+                <span class="stream-count" id="stream-count">0 words</span>
+              </div>
+              <div class="stream-tape" id="stream-tape" aria-live="off">
+                <span class="stream-placeholder">Your note will show here as it arrives.</span>
+              </div>
+            </div>
+
+            <div class="agent-reading">
+              <div class="reading-head">
+                <div>
+                  <h3>Details found: <span id="reading-count">0 of 5</span></h3>
+                  <p class="reading-optional">All 5 details are optional — click any found chip to edit or remove it.</p>
+                </div>
+              </div>
+              <div
+                class="details-progress"
+                id="details-progress"
+                role="progressbar"
+                aria-valuemin="0"
+                aria-valuemax="5"
+                aria-valuenow="0"
+                aria-label="Details found"
+              >
+                <span id="details-progress-fill"></span>
+              </div>
+
+              <div class="reading-list" id="reading-list" role="group" aria-label="Heard shopping details">
+                <div class="slot-chip is-empty" data-field="category">
+                  <button class="slot-trigger" type="button" data-slot-edit="category" aria-expanded="false">
+                    <span class="slot-label">Category</span>
+                    <span class="slot-value-row">
+                      <span class="slot-check" aria-hidden="true">✓</span>
+                      <span class="slot-value">Not heard yet</span>
+                    </span>
+                  </button>
+                  <button class="slot-remove" type="button" data-slot-remove="category" aria-label="Remove category detail" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="slot-chip is-empty" data-field="colour">
+                  <button class="slot-trigger" type="button" data-slot-edit="colour" aria-expanded="false">
+                    <span class="slot-label">Colour</span>
+                    <span class="slot-value-row">
+                      <span class="slot-check" aria-hidden="true">✓</span>
+                      <span class="slot-value">Not heard yet</span>
+                    </span>
+                  </button>
+                  <button class="slot-remove" type="button" data-slot-remove="colour" aria-label="Remove colour detail" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="slot-chip is-empty" data-field="size">
+                  <button class="slot-trigger" type="button" data-slot-edit="size" aria-expanded="false">
+                    <span class="slot-label">Size</span>
+                    <span class="slot-value-row">
+                      <span class="slot-check" aria-hidden="true">✓</span>
+                      <span class="slot-value">Not heard yet</span>
+                    </span>
+                  </button>
+                  <button class="slot-remove" type="button" data-slot-remove="size" aria-label="Remove size detail" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="slot-chip is-empty" data-field="brand">
+                  <button class="slot-trigger" type="button" data-slot-edit="brand" aria-expanded="false">
+                    <span class="slot-label">Brand</span>
+                    <span class="slot-value-row">
+                      <span class="slot-check" aria-hidden="true">✓</span>
+                      <span class="slot-value">Not heard yet</span>
+                    </span>
+                  </button>
+                  <button class="slot-remove" type="button" data-slot-remove="brand" aria-label="Remove brand detail" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </div>
+
+                <div class="slot-chip is-empty" data-field="max_price">
+                  <button class="slot-trigger" type="button" data-slot-edit="max_price" aria-expanded="false">
+                    <span class="slot-label">Budget</span>
+                    <span class="slot-value-row">
+                      <span class="slot-check" aria-hidden="true">✓</span>
+                      <span class="slot-value">Not heard yet</span>
+                    </span>
+                  </button>
+                  <button class="slot-remove" type="button" data-slot-remove="max_price" aria-label="Remove budget detail" hidden>
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </div>
+              </div>
+
+              <!-- Inline slot editor -->
+              <div class="slot-editor" id="slot-editor" hidden>
+                <div class="slot-editor-head">
+                  <label for="slot-editor-control" id="slot-editor-label">Edit detail</label>
+                  <button class="slot-editor-close" id="slot-editor-close" type="button" aria-label="Close detail editor">
+                    <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                      <path d="m7 7 10 10M17 7 7 17" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+                    </svg>
+                  </button>
+                </div>
+                <div class="slot-editor-controls" id="slot-editor-controls"></div>
+              </div>
+            </div>
+
+            <!-- Match result card -->
+            <div class="agent-match" id="agent-match" aria-live="polite">
+              <div class="match-empty">
+                <span class="match-rule" aria-hidden="true"></span>
+                <div>
+                  <p class="match-title">Your match will appear here</p>
+                  <p>We’ll show the photo, price, chosen size, and why it fits.</p>
+                </div>
+              </div>
+            </div>
+
+            <!-- Second-best close options -->
+            <div class="agent-alternatives" id="agent-alternatives" hidden></div>
+
+            <p class="agent-feedback" id="agent-feedback" role="status" aria-live="polite">
+              No account or API key needed.
+            </p>
+          </div>
+        </div>
+      </section>
+
+      <!-- 5. Catalogue Section -->
       <section class="shop-section page-width" id="shop" aria-labelledby="shop-title">
         <div class="section-heading shop-heading">
-          <div><p class="section-eyebrow">The demo catalogue</p><h2 id="shop-title">Pieces to explore</h2></div>
-          <p>Browse the same products the agent searches. Choose a style to see its available sizes.</p>
-        </div>
-        <div class="category-shelf" aria-label="Filter by category">
-          <button class="category-chip is-active" type="button" data-category="">All categories</button>
-          <div class="category-chip-list" id="category-chips"><span class="chips-loading">Categories load with the catalogue</span></div>
-        </div>
-        <div class="shop-controls">
-          <div class="filter-selects">
-            <label>Brand<select id="brand-filter"><option value="">All brands</option></select></label>
-            <label>Colour<select id="colour-filter"><option value="">All colours</option></select></label>
-            <label>Size<select id="size-filter"><option value="">All sizes</option></select></label>
-            <label class="budget-filter">Up to <output id="budget-value">₹8,899</output><input id="budget-filter" type="range" min="350" max="8899" value="8899" /></label>
+          <div>
+            <p class="section-eyebrow">Catalogue</p>
+            <h2 id="shop-title">Pieces to explore</h2>
           </div>
-          <label class="sort-filter">Sort<select id="sort-filter"><option value="catalogue">Catalogue order</option><option value="price-low">Price: low to high</option><option value="price-high">Price: high to low</option><option value="name">Name: A to Z</option></select></label>
-          <button class="clear-filters" id="clear-filters" type="button">Clear filters</button>
+          <p class="section-lead">
+            Browse the same collection the matcher searches. Pick a style to choose sizes inline or inspect details.
+          </p>
         </div>
-        <div class="results-line"><p id="results-count" role="status" aria-live="polite">Loading the catalogue…</p><p class="results-note">Illustrations show item category; details and prices come from the supplied catalogue.</p></div>
-        <div class="product-grid" id="product-grid" aria-busy="true"></div>
-        <div class="empty-results" id="empty-results" hidden><h3>No styles match those filters</h3><p>Try another size, colour or search term.</p><button class="button button-dark" id="empty-clear" type="button">Clear filters</button></div>
-        <div class="load-more-wrap"><button class="button button-outline" id="load-more" type="button" hidden>Show more styles</button></div>
+
+        <!-- Category pills -->
+        <div class="category-shelf" aria-label="Filter by category">
+          <button class="category-chip is-active" type="button" data-category="" aria-pressed="true">
+            All categories
+          </button>
+          <div class="category-chip-scroll">
+            <div class="category-chip-list" id="category-chips">
+              <span class="skeleton-pill" aria-hidden="true"></span>
+              <span class="skeleton-pill" aria-hidden="true"></span>
+              <span class="skeleton-pill" aria-hidden="true"></span>
+              <span class="skeleton-pill" aria-hidden="true"></span>
+              <span class="skeleton-pill" aria-hidden="true"></span>
+              <span class="skeleton-pill" aria-hidden="true"></span>
+            </div>
+          </div>
+        </div>
+
+        <!-- Filter & Sort Toolbar -->
+        <div class="shop-toolbar">
+          <div class="filter-selects" id="desktop-filters">
+            <label class="filter-control">
+              <span>Brand</span>
+              <select id="brand-filter">
+                <option value="">All brands</option>
+              </select>
+            </label>
+
+            <div class="filter-control colour-filter-wrap">
+              <span id="colour-filter-label">Colour</span>
+              <div class="colour-dropdown" id="colour-dropdown">
+                <button
+                  class="colour-dropdown-trigger"
+                  id="colour-dropdown-trigger"
+                  type="button"
+                  aria-haspopup="listbox"
+                  aria-expanded="false"
+                  aria-labelledby="colour-filter-label colour-dropdown-value"
+                >
+                  <span class="colour-dot" id="colour-trigger-dot" hidden aria-hidden="true"></span>
+                  <span id="colour-dropdown-value">All colours</span>
+                  <svg class="chevron-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                    <path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.7" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </button>
+                <div class="colour-popover" id="colour-popover" role="listbox" aria-label="Choose a colour" hidden></div>
+                <select id="colour-filter" class="visually-hidden" aria-hidden="true" tabindex="-1">
+                  <option value="">All colours</option>
+                </select>
+              </div>
+            </div>
+
+            <label class="filter-control">
+              <span>Size</span>
+              <select id="size-filter">
+                <option value="">All sizes</option>
+              </select>
+            </label>
+
+            <label class="filter-control budget-filter">
+              <span class="budget-label-row">
+                <span>Price up to</span>
+                <output id="budget-value" for="budget-filter">₹8,899</output>
+              </span>
+              <input id="budget-filter" type="range" min="350" max="8899" step="50" value="8899" />
+              <span class="budget-bounds" aria-hidden="true">
+                <span id="budget-min-label">₹350</span>
+                <span id="budget-max-label">₹8,899</span>
+              </span>
+            </label>
+          </div>
+
+          <div class="toolbar-right">
+            <button
+              class="mobile-filters-button"
+              id="open-mobile-filters"
+              type="button"
+              aria-haspopup="dialog"
+              aria-controls="filter-sheet"
+            >
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                <path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+              </svg>
+              <span>Filters</span>
+              <span class="mobile-filter-badge" id="mobile-filter-badge" hidden>0</span>
+            </button>
+
+            <label class="filter-control sort-filter">
+              <span>Sort</span>
+              <select id="sort-filter">
+                <option value="catalogue">Featured order</option>
+                <option value="price-low">Price: low to high</option>
+                <option value="price-high">Price: high to low</option>
+                <option value="name">Name: A to Z</option>
+              </select>
+            </label>
+          </div>
+        </div>
+
+        <!-- Active filter chips -->
+        <div class="active-filters" id="active-filters" aria-live="polite" hidden></div>
+
+        <div class="results-line">
+          <p id="results-count" role="status" aria-live="polite">Loading catalogue…</p>
+          <p class="results-note">Studio photos show category style; colours, sizes, and prices reflect each item.</p>
+        </div>
+
+        <!-- Product grid (skeletons shown on first load) -->
+        <div class="product-grid" id="product-grid" aria-busy="true">
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
+          <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
+        </div>
+
+        <div class="empty-results" id="empty-results" hidden>
+          <h3>No pieces match</h3>
+          <p>Try removing a filter or broadening your search.</p>
+          <button class="button button-outline button-sweep" id="empty-clear" type="button">Clear filters</button>
+        </div>
+
+        <div class="load-more-wrap">
+          <button class="button button-outline button-sweep" id="load-more" type="button" hidden>
+            Load more
+          </button>
+        </div>
       </section>
 
+      <!-- 6. How it works (Horizontal connected timeline on desktop) -->
       <section class="how-section" id="how-it-works" aria-labelledby="how-title">
-        <div class="page-width how-layout">
-          <div><p class="section-eyebrow">From half thought to exact piece</p><h2 id="how-title">Shopping starts with<br />what you know so far.</h2></div>
-          <ol class="how-steps">
-            <li><span class="step-no">01</span><div><h3>Say what you know</h3><p>Describe the item in your own words, even if you are still deciding.</p></div></li>
-            <li><span class="step-no">02</span><div><h3>Watch details take shape</h3><p>OnlySell checks each word for a useful catalogue detail.</p></div></li>
-            <li><span class="step-no">03</span><div><h3>Inspect the match</h3><p>The agent shows the chosen product and the details it satisfies.</p></div></li>
+        <div class="page-width">
+          <div class="how-header">
+            <p class="section-eyebrow">How it works</p>
+            <h2 id="how-title">Shopping starts with what you know so far.</h2>
+            <p class="how-subcopy">You never need every filter ready upfront. Share a rough idea and watch the match take shape.</p>
+          </div>
+
+          <ol class="how-timeline">
+            <li class="how-step">
+              <div class="how-step-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H9l-4.5 4v-4.2A2.5 2.5 0 0 1 4 13.5v-7Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                  <path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                </svg>
+              </div>
+              <h3>Say what you know</h3>
+              <p>Type a quick note in your own words — a colour, a budget ceiling, a brand, or just a feeling.</p>
+            </li>
+            <li class="how-step">
+              <div class="how-step-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  <circle cx="9" cy="7" r="2" fill="currentColor" />
+                  <circle cx="15" cy="12" r="2" fill="currentColor" />
+                  <circle cx="11" cy="17" r="2" fill="currentColor" />
+                </svg>
+              </div>
+              <h3>Watch details click into place</h3>
+              <p>OnlySell reads word by word, picks up each clue as a removable chip, and adjusts immediately if you change your mind.</p>
+            </li>
+            <li class="how-step">
+              <div class="how-step-icon" aria-hidden="true">
+                <svg viewBox="0 0 24 24" fill="none">
+                  <path d="M5 8h14l1.2 11.5H3.8L5 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+                  <path d="M9 9V6.5a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                  <path d="m9.5 14 1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" />
+                </svg>
+              </div>
+              <h3>Inspect your match &amp; alternatives</h3>
+              <p>Review why the top piece fits, browse close runner-ups, or tweak a detail chip to re-run in one tap.</p>
+            </li>
           </ol>
         </div>
       </section>
-
-      <section class="benchmark page-width" id="benchmark" aria-labelledby="benchmark-title">
-        <div class="benchmark-copy"><p class="section-eyebrow">Measured on the public development set</p><h2 id="benchmark-title">The final pick was right<br />in 300 of 300 requests.</h2><p>This is a development result on the public set. The hidden evaluation set is separate.</p></div>
-        <dl class="benchmark-stats"><div><dt>42.2 / 100</dt><dd>AgentX score</dd></div><div><dt>0</dt><dd>Wrong commits</dd></div><div><dt>1.00</dt><dd>Searches per request</dd></div></dl>
-      </section>
     </main>
 
+    <!-- 7. Footer (with Behind the demo evaluation disclosure) -->
+    <footer class="site-footer" id="footer">
+      <div class="page-width">
+        <div class="footer-grid">
+          <div class="footer-brand-col">
+            <a class="brand" href="#hero" aria-label="OnlySell back to top">
+              <span class="brand-mark" aria-hidden="true">
+                <svg viewBox="0 0 40 40" fill="none">
+                  <path
+                    d="M31 8.5H18.2c-5.5 0-9 2.7-9 6.5 0 3.5 3.2 5.2 8.7 6 5.8.8 8.8 2.6 8.8 6.4 0 4-3.8 6.8-9.8 6.8H9"
+                    stroke="currentColor"
+                    stroke-width="3.1"
+                    stroke-linecap="round"
+                  />
+                  <circle cx="31" cy="8.5" r="3.3" fill="#a23f31" />
+                </svg>
+              </span>
+              <span class="brand-copy"><strong>OnlySell</strong></span>
+            </a>
+            <p class="footer-summary">
+              An editorial apparel and accessories demo storefront powered by real-time request parsing over 416 catalogue styles.
+            </p>
+            <p class="footer-disclaimer">
+              Demo disclaimer: All prices, brands, and items are catalogue demonstration data. No real purchases, shipping, or payment processing occur on this site.
+            </p>
+          </div>
+
+          <div class="footer-col">
+            <h3>Explore</h3>
+            <ul>
+              <li><a href="#ask">Find my match</a></li>
+              <li><a href="#shop">Browse catalogue</a></li>
+              <li><a href="#how-it-works">How it works</a></li>
+              <li><a href="/evaluation">Evaluation report</a></li>
+            </ul>
+          </div>
+
+          <div class="footer-col">
+            <h3>Project &amp; Legal</h3>
+            <ul>
+              <li><button class="footer-link-btn" type="button" data-info-modal="contact">Contact</button></li>
+              <li><button class="footer-link-btn" type="button" data-info-modal="privacy">Privacy notice</button></li>
+              <li><button class="footer-link-btn" type="button" data-info-modal="terms">Terms of demo use</button></li>
+              <li>
+                <a href="https://github.com/touzeeh/OnlySell" target="_blank" rel="noopener noreferrer">
+                  GitHub repository ↗
+                </a>
+              </li>
+            </ul>
+          </div>
+        </div>
+
+        <!-- Collapsed Behind the demo block -->
+        <details class="behind-demo" id="behind-the-demo">
+          <summary>
+            <span>Behind the demo — technical evaluation &amp; AgentX score</span>
+            <svg class="chevron-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" stroke-linejoin="round" />
+            </svg>
+          </summary>
+          <div class="behind-demo-body">
+            <p class="behind-demo-explain">
+              <strong>Why 300/300 accuracy pairs with a 42.2 / 100 score:</strong> Final pick correctness (300 of 300 on the public development set) makes up 40% of the benchmark score. The remaining 60% rewards how early in the sentence the agent can safely lock in its recommendation without making wrong early picks or extra searches.
+            </p>
+            <dl class="behind-demo-stats">
+              <div>
+                <dt>300 / 300</dt>
+                <dd>Final pick accuracy (40% weight)</dd>
+              </div>
+              <div>
+                <dt>42.2 / 100</dt>
+                <dd>AgentX score (public dev set)</dd>
+              </div>
+              <div>
+                <dt>0</dt>
+                <dd>Wrong early picks</dd>
+              </div>
+              <div>
+                <dt>1.00</dt>
+                <dd>Searches per request</dd>
+              </div>
+            </dl>
+            <a class="button button-outline button-sweep behind-demo-link" href="/evaluation">
+              Read full evaluation notes ↗
+            </a>
+          </div>
+        </details>
+
+        <div class="footer-bottom">
+          <p>© 2026 OnlySell Demo. Built by <a href="https://github.com/touzeeh/OnlySell" target="_blank" rel="noopener noreferrer">touzeeh</a>.</p>
+          <p>Design adapted with unslop principles (CC BY 4.0).</p>
+        </div>
+      </div>
+    </footer>
+
+    <!-- Floating Mobile Match Button + Back to Top -->
+    <a class="floating-match-btn" id="floating-match-btn" href="#ask" aria-label="Jump to Find my match">
+      <span>Find my match</span>
+      <span aria-hidden="true">↑</span>
+    </a>
+
+    <button class="back-to-top" id="back-to-top" type="button" aria-label="Back to top">
+      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+        <path d="m6 14 6-6 6 6" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round" />
+      </svg>
+    </button>
+
+    <!-- Product Detail Modal -->
     <dialog class="detail-dialog" id="detail-dialog" aria-labelledby="detail-title"></dialog>
-    <dialog class="bag-dialog" id="bag-dialog" aria-labelledby="bag-title">
-      <div class="dialog-head"><div><p class="section-eyebrow">Your demo bag</p><h2 id="bag-title">The pieces you picked</h2></div><button class="icon-button" type="button" data-close-dialog aria-label="Close bag"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></div>
-      <div class="bag-items" id="bag-items"></div>
-      <div class="bag-empty" id="bag-empty"><p>Your bag is empty for now.</p><button class="text-link-button" type="button" data-close-dialog>Keep browsing</button></div>
-      <div class="bag-summary" id="bag-summary"><div class="bag-total"><span>Demo total</span><strong id="bag-total">₹0</strong></div><p>Items and totals are for demonstration only.</p><button class="button button-dark checkout-demo" id="checkout-demo" type="button">Continue to demo checkout</button><p class="checkout-notice" id="checkout-notice" hidden>Demo checkout only. No payment details are requested and no order is placed.</p></div>
+
+    <!-- Mobile Filter Bottom Sheet -->
+    <dialog class="filter-sheet" id="filter-sheet" aria-labelledby="filter-sheet-title">
+      <div class="dialog-head">
+        <div>
+          <p class="section-eyebrow">Refine</p>
+          <h2 id="filter-sheet-title">Filter catalogue</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close filters">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+            <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="filter-sheet-body">
+        <label class="filter-control">
+          <span>Brand</span>
+          <select id="mobile-brand-filter"><option value="">All brands</option></select>
+        </label>
+        <div class="filter-control">
+          <span>Colour</span>
+          <div class="mobile-colour-swatches" id="mobile-colour-swatches" role="group" aria-label="Select colour"></div>
+        </div>
+        <label class="filter-control">
+          <span>Size</span>
+          <select id="mobile-size-filter"><option value="">All sizes</option></select>
+        </label>
+        <label class="filter-control budget-filter">
+          <span class="budget-label-row">
+            <span>Price up to</span>
+            <output id="mobile-budget-value" for="mobile-budget-filter">₹8,899</output>
+          </span>
+          <input id="mobile-budget-filter" type="range" min="350" max="8899" step="50" value="8899" />
+          <span class="budget-bounds" aria-hidden="true">
+            <span id="mobile-budget-min">₹350</span>
+            <span id="mobile-budget-max">₹8,899</span>
+          </span>
+        </label>
+      </div>
+      <div class="filter-sheet-footer">
+        <button class="button button-outline button-sweep" id="mobile-clear-filters" type="button">Clear all</button>
+        <button class="button button-dark button-primary" id="apply-mobile-filters" type="button">Apply filters</button>
+      </div>
     </dialog>
+
+    <!-- 8. Slide-in Bag Drawer -->
+    <dialog class="bag-drawer" id="bag-drawer" aria-labelledby="bag-title">
+      <div class="dialog-head">
+        <div>
+          <p class="section-eyebrow">Your bag</p>
+          <h2 id="bag-title">Picked items</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close bag">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+            <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+
+      <div class="bag-items" id="bag-items"></div>
+
+      <div class="bag-empty" id="bag-empty">
+        <div class="bag-empty-illustration" aria-hidden="true">
+          <svg viewBox="0 0 88 88" fill="none">
+            <rect x="8" y="8" width="72" height="72" rx="18" fill="currentColor" fill-opacity="0.06" />
+            <path d="M28 34h32l3 29H25l3-29Z" stroke="currentColor" stroke-width="2" stroke-linejoin="round" />
+            <path d="M35 35v-5a9 9 0 0 1 18 0v5" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+          </svg>
+        </div>
+        <h3>Your bag is empty</h3>
+        <p>Add a matched piece or explore styles in the catalogue.</p>
+        <button class="button button-outline button-sweep" type="button" data-close-dialog>
+          Keep browsing
+        </button>
+      </div>
+
+      <div class="bag-summary" id="bag-summary" hidden>
+        <div class="bag-total">
+          <span>Subtotal</span>
+          <strong id="bag-total">₹0</strong>
+        </div>
+        <p class="bag-summary-note">Saved locally in your browser.</p>
+        <button class="button button-dark button-primary checkout-demo" id="checkout-demo" type="button">
+          <span>Continue to checkout</span>
+          <span class="btn-arrow" aria-hidden="true">↗</span>
+        </button>
+        <p class="checkout-notice" id="checkout-notice" hidden>
+          Preview checkout only — no payment details are requested and no order is placed.
+        </p>
+      </div>
+    </dialog>
+
+    <!-- Contact / Privacy / Terms Modal -->
+    <dialog class="info-dialog" id="info-dialog" aria-labelledby="info-dialog-title">
+      <div class="dialog-head">
+        <div>
+          <p class="section-eyebrow" id="info-dialog-eyebrow">OnlySell Info</p>
+          <h2 id="info-dialog-title">Details</h2>
+        </div>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close dialog">
+          <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+            <path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.75" stroke-linecap="round" />
+          </svg>
+        </button>
+      </div>
+      <div class="info-dialog-body" id="info-dialog-body"></div>
+    </dialog>
+
     <div class="toast" id="toast" role="status" aria-live="polite"></div>
   </body>
 </html>

@@ -18,6 +18,13 @@ SESSIONS_LOCK = threading.RLock()
 
 
 class DemoHandler(SimpleHTTPRequestHandler):
+    extensions_map = {
+        **SimpleHTTPRequestHandler.extensions_map,
+        ".avif": "image/avif",
+        ".webp": "image/webp",
+        ".svg": "image/svg+xml",
+    }
+
     def __init__(self, *args, **kwargs):
         super().__init__(*args, directory=str(SITE), **kwargs)
 
@@ -40,7 +47,7 @@ class DemoHandler(SimpleHTTPRequestHandler):
     def do_GET(self):
         path = urlsplit(self.path).path
         if path == "/api/health":
-            self._json(200, {"ok": True, "service": "AgentX local demo"})
+            self._json(200, {"ok": True, "service": "OnlySell local demo"})
             return
         if path == "/api/catalogue":
             self._json(200, self._catalogue())
@@ -48,6 +55,8 @@ class DemoHandler(SimpleHTTPRequestHandler):
         if path.startswith("/api/"):
             self._json(404, {"error": "That demo route was not found."})
             return
+        if path == "/evaluation":
+            self.path = "/evaluation.html"
         super().do_GET()
 
     def do_POST(self):
@@ -62,7 +71,14 @@ class DemoHandler(SimpleHTTPRequestHandler):
                 raise ValueError("Send a JSON object for this demo action.")
 
             if path == "/api/anticipate":
-                self._json(200, run_anticipation(payload.get("request")))
+                self._json(
+                    200,
+                    run_anticipation(
+                        payload.get("request"),
+                        overrides=payload.get("overrides"),
+                        removed_fields=payload.get("removed_fields"),
+                    ),
+                )
                 return
 
             if path == "/api/start":

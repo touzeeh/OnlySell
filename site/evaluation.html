@@ -1,0 +1,162 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="theme-color" content="#f4f2eb" media="(prefers-color-scheme: light)" />
+    <meta name="theme-color" content="#131614" media="(prefers-color-scheme: dark)" />
+    <meta
+      name="description"
+      content="Technical evaluation report and AgentX benchmark methodology behind the OnlySell AI shopping matchmaker."
+    />
+    <title>Behind the Demo — OnlySell Evaluation Report</title>
+    <link rel="icon" href="/favicon.ico" sizes="any" />
+    <link rel="icon" type="image/svg+xml" href="/onlysell-icon.svg?v=onlysell-4" />
+    <link rel="preconnect" href="https://fonts.googleapis.com" />
+    <link rel="preconnect" href="https://fonts.gstatic.com" crossorigin />
+    <link
+      rel="stylesheet"
+      href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      media="print"
+      onload="this.media='all'"
+    />
+    <noscript>
+      <link
+        rel="stylesheet"
+        href="https://fonts.googleapis.com/css2?family=Newsreader:opsz,wght@6..72,400;6..72,500&family=Plus+Jakarta+Sans:wght@400;500;600;700&display=swap"
+      />
+    </noscript>
+    <link rel="stylesheet" href="/app.css?v=onlysell-6" />
+  </head>
+  <body class="eval-page">
+    <a class="skip-link" href="#eval-main">Skip to evaluation details</a>
+
+    <header class="site-header is-scrolled">
+      <div class="header-main page-width">
+        <a class="brand" href="/" aria-label="Back to OnlySell store">
+          <span class="brand-mark" aria-hidden="true">
+            <svg viewBox="0 0 40 40" fill="none">
+              <path
+                d="M31 8.5H18.2c-5.5 0-9 2.7-9 6.5 0 3.5 3.2 5.2 8.7 6 5.8.8 8.8 2.6 8.8 6.4 0 4-3.8 6.8-9.8 6.8H9"
+                stroke="currentColor"
+                stroke-width="3.1"
+                stroke-linecap="round"
+              />
+              <circle cx="31" cy="8.5" r="3.3" fill="#a23f31" />
+            </svg>
+          </span>
+          <span class="brand-copy"><strong>OnlySell</strong></span>
+        </a>
+        <nav class="primary-nav" aria-label="Evaluation navigation">
+          <a href="/">Back to shop</a>
+          <a href="/#ask">Find my match</a>
+          <a href="https://github.com/touzeeh/OnlySell" target="_blank" rel="noopener noreferrer">GitHub ↗</a>
+        </nav>
+        <div></div>
+      </div>
+    </header>
+
+    <main id="eval-main" class="eval-main page-width">
+      <section class="eval-hero">
+        <p class="section-eyebrow">Behind the demo · Public development benchmark</p>
+        <h1>How OnlySell evaluates anticipatory matches.</h1>
+        <p class="eval-lead">
+          OnlySell powers an online storefront over 1,074 size-level catalogue listings (416 distinct styles). Its matching engine reads requests word by word and decides whether to commit early or wait until ambiguous constraints settle.
+        </p>
+      </section>
+
+      <section class="eval-cards" aria-label="Headline evaluation metrics">
+        <article class="eval-stat-card">
+          <h2>300 / 300</h2>
+          <p class="eval-stat-label">Final pick accuracy (100%)</p>
+          <p class="eval-stat-note">Contributes the 40-point correctness portion of the overall benchmark score.</p>
+        </article>
+        <article class="eval-stat-card">
+          <h2>42.2 / 100</h2>
+          <p class="eval-stat-label">AgentX score (baseline: 20.0)</p>
+          <p class="eval-stat-note">Combines 40% final accuracy with up to 60% credit for early, safe recommendations.</p>
+        </article>
+        <article class="eval-stat-card">
+          <h2>0</h2>
+          <p class="eval-stat-label">Wrong early commitments</p>
+          <p class="eval-stat-note">Never locked in an item that failed a subsequent correction or late constraint.</p>
+        </article>
+        <article class="eval-stat-card">
+          <h2>1.00</h2>
+          <p class="eval-stat-label">Searches per request</p>
+          <p class="eval-stat-note">Exact in-memory candidate filtering avoids wasted fallback search calls.</p>
+        </article>
+      </section>
+
+      <section class="eval-section">
+        <h2>Why 300/300 accuracy produces a 42.2 / 100 score</h2>
+        <p>
+          In the Techfest IIT Bombay AgentX anticipatory commerce task, final accuracy is only <strong>40% of the score</strong>. The remaining <strong>60%</strong> measures how far before the end of a request an agent commits to the exact target product — with heavy penalties (<code>−100%</code> per request) for committing early to the wrong item.
+        </p>
+        <p>
+          Because many requests in the public development set include mid-sentence corrections (<em>“size M, oops, XS”</em>) or late constraints (<em>“also in blue”</em>), OnlySell uses a conservative commit gate: it commits early only when a unique catalogue style remains, at least three explicit details are filled, and wording has stabilized. That yields <strong>40.0 points</strong> from 100% final accuracy plus <strong>2.2 points</strong> from safe early commitments (average 0.53 words early), with <strong>zero</strong> wrong commits.
+        </p>
+      </section>
+
+      <section class="eval-section">
+        <h2>Breakdown by request category</h2>
+        <div class="eval-table-wrap">
+          <table class="eval-table">
+            <thead>
+              <tr>
+                <th>Request type</th>
+                <th>Requests</th>
+                <th>Accuracy</th>
+                <th>Wrong commits</th>
+                <th>Score</th>
+              </tr>
+            </thead>
+            <tbody>
+              <tr>
+                <td>Plain requests</td>
+                <td>177</td>
+                <td>100.0%</td>
+                <td>0</td>
+                <td>42.5</td>
+              </tr>
+              <tr>
+                <td>Mid-sentence corrections</td>
+                <td>55</td>
+                <td>100.0%</td>
+                <td>0</td>
+                <td>41.8</td>
+              </tr>
+              <tr>
+                <td>Late constraints</td>
+                <td>50</td>
+                <td>100.0%</td>
+                <td>0</td>
+                <td>41.7</td>
+              </tr>
+              <tr>
+                <td>Code-mixed (Hindi-English)</td>
+                <td>25</td>
+                <td>100.0%</td>
+                <td>0</td>
+                <td>42.1</td>
+              </tr>
+            </tbody>
+          </table>
+        </div>
+        <p class="eval-footnote">
+          Measured on the 300-request public development set with local deterministic parsing (0.46 ms/word mean latency). The official hidden evaluation set is separate.
+        </p>
+      </section>
+
+      <div class="eval-actions">
+        <a class="button button-dark button-primary" href="/#ask">
+          <span>Try Find my match</span>
+          <span class="btn-arrow" aria-hidden="true">↘</span>
+        </a>
+        <a class="button button-outline button-sweep" href="https://github.com/touzeeh/OnlySell" target="_blank" rel="noopener noreferrer">
+          View source on GitHub ↗
+        </a>
+      </div>
+    </main>
+  </body>
+</html>
