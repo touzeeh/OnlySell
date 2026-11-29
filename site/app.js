@@ -11,6 +11,20 @@ const PAGE_SIZE = 20;
 const STORAGE_BAG_KEY = "onlysell-demo-bag";
 const STORAGE_BANNER_KEY = "onlysell-banner-dismissed";
 const STORAGE_DEV_DETAILS_KEY = "onlysell-agent-details-open";
+const STORAGE_SPARK_KEY = "onlysell-success-spark-fired";
+
+const CATEGORY_SIZE_SETS = {
+  backpacks: [],
+  caps: [],
+  headphones: [],
+  wallets: [],
+  watches: [],
+  "running shoes": ["6", "7", "8", "9", "10", "11"],
+  sneakers: ["6", "7", "8", "9", "10", "11"],
+  sandals: ["6", "7", "8", "9", "10"],
+  jeans: ["28", "30", "32", "34", "36"],
+  apparel: ["XS", "S", "M", "L", "XL", "XXL"],
+};
 
 const EXAMPLE_REQUESTS = [
   "looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it",
@@ -138,7 +152,11 @@ const LOCAL_EXTERNAL_BRANDS = new Set([
   "jbl", "gucci", "prada", "bata", "woodland", "casio", "timex", "fossil", "titan",
 ]);
 
-const LOCAL_AMBIGUOUS_WORDS = new Set(["shoes", "shoe", "footwear", "gym", "workout", "office", "wedding", "travel", "tops", "pants"]);
+const LOCAL_AMBIGUOUS_WORDS = new Set([
+  "shoes", "shoe", "footwear", "gym", "workout", "office", "wedding", "travel", "tops", "pants",
+  "size", "show", "me", "if", "you", "have", "it", "for", "with", "looking", "need", "want", "find",
+  "something", "please", "colour", "color", "budget", "rupees", "make", "more", "under", "below",
+]);
 
 const INFO_CONTENT = {
   contact: {
@@ -320,9 +338,14 @@ const state = {
     inputFocused: false,
     activeBaseFilters: null,
     typingSimTimer: null,
+    playingExampleText: "",
+    placeholderTimer: null,
     debounceTimer: null,
     abortController: null,
     filters: {},
+    prevSlots: {},
+    corrections: [],
+    decodedTokens: new Set(),
     unknownBrand: null,
     fuzzyCorrections: {},
     overrides: {},
@@ -334,8 +357,21 @@ const state = {
     traceTimerIds: [],
     lastNarrowingCount: 416,
     feedbackVote: null,
+    runnerUpOffset: 0,
   },
+  evalAccordionCounted: false,
+  priceSliderTimer: null,
+  priceLabelRaf: 0,
+  searchDdTimer: null,
+  searchDdIndex: -1,
+  lastToastUndo: null,
+  titleBase: document.title,
+  voiceController: null,
 };
+
+const M = () => window.OnlySellMotion || {};
+const prefersReducedMotion = () =>
+  M().isReducedMotion ? M().isReducedMotion() : window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 const $ = (selector, root = document) => root.querySelector(selector);
 const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
@@ -357,9 +393,6 @@ const escapeHTML = (value) =>
   String(value ?? "").replace(/[&<>"']/g, (ch) =>
     ({ "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;" }[ch])
   );
-
-const prefersReducedMotion = () =>
-  window.matchMedia("(prefers-reduced-motion: reduce)").matches;
 
 function photoBaseForProduct(category, seed = "") {
   const key = comparable(category);
@@ -476,6 +509,16 @@ function analyzeTokensLocally(text) {
     }
   }
 
+  // Multi-word / prefixed size phrases (e.g. "size 6", "uk 6", "size XXL")
+  const sizeMap = new Map(state.sizes.map((s) => [s.toLowerCase(), s]));
+  const sizePhraseRe = /\b(?:size|sz|uk)\s*[:#-]?\s*(xxs|xs|s|m|l|xl|xxl|xxxl|28|30|32|34|36|6|7|8|9|10|11)\b/gi;
+  let sm;
+  while ((sm = sizePhraseRe.exec(text)) !== null) {
+    const canonSize = sizeMap.get(sm[1].toLowerCase()) || sm[1].toUpperCase();
+    slots.size = canonSize;
+    spans.push({ start: sm.index, end: sm.index + sm[0].length, type: "size", label: canonSize });
+  }
+
   // Budget cues e.g. under 2,500 / up to ₹2500 / max 1.5k
   const budgetRe = /(?:under|below|less than|within|up to|upto|max|budget|rs\.?|₹)\s*₹?\s*([\d,]+(?:\.\d+)?)\s*(k)?/gi;
   let bm;
@@ -492,7 +535,6 @@ function analyzeTokensLocally(text) {
   const wordRe = /[a-z0-9&'₹]+/gi;
   const brandLowerMap = new Map(state.brands.map((b) => [b.toLowerCase(), b]));
   const colourSet = new Set(state.colours.map((c) => c.toLowerCase()));
-  const sizeMap = new Map(state.sizes.map((s) => [s.toLowerCase(), s]));
 
   let wm;
   while ((wm = wordRe.exec(text)) !== null) {
@@ -548,29 +590,147 @@ function analyzeTokensLocally(text) {
     }
   }
 
+  // F1.4 Support "actually <new>, not <old>" & correction history tracking in live parser
+  const negRe = /\b(?:not|instead of|rather than|no more)\s+(?:size\s+|in\s+|under\s+|₹\s*)?([a-z0-9,₹]+)/gi;
+  const negatedRanges = [];
+  let nm;
+  while ((nm = negRe.exec(text)) !== null) {
+    negatedRanges.push({ start: nm.index, end: nm.index + nm[0].length, tok: nm[1].replace(/[,\s₹]+/g, "").toLowerCase() });
+  }
+  const slotByFieldHistory = { category: [], colour: [], size: [], brand: [], max_price: [] };
+  const spanToField = { category: "category", colour: "colour", size: "size", brand: "brand", budget: "max_price" };
   spans.sort((a, b) => a.start - b.start);
-  return { slots, spans, unknownBrand };
+  spans.forEach((sp) => {
+    const f = spanToField[sp.type];
+    const isNegated = negatedRanges.some((nr) => sp.start >= nr.start && sp.end <= nr.end);
+    sp.isNegated = isNegated;
+    if (!f) return;
+    if (!isNegated) slotByFieldHistory[f].push(sp.label);
+  });
+  Object.entries(slotByFieldHistory).forEach(([field, list]) => {
+    if (list.length) slots[field] = list[list.length - 1];
+  });
+
+  const localCorrections = [];
+  Object.entries(slotByFieldHistory).forEach(([field, list]) => {
+    if (list.length >= 2 && comparable(list[0]) !== comparable(list[list.length - 1])) {
+      const firstIdx = spans.findIndex((sp) => spanToField[sp.type] === field && comparable(sp.label) === comparable(list[0]));
+      if (firstIdx >= 0) spans[firstIdx].isNegated = true;
+      localCorrections.push({ field, from: list[0], to: list[list.length - 1] });
+    } else if (negatedRanges.length) {
+      for (const nr of negatedRanges) {
+        const negMatch = spans.find((sp) => sp.start >= nr.start && sp.end <= nr.end && spanToField[sp.type] === field);
+        if (negMatch && list.length && comparable(negMatch.label) !== comparable(list[list.length - 1])) {
+          const dupIdx = spans.findIndex((sp) => spanToField[sp.type] === field && comparable(sp.label) === comparable(negMatch.label));
+          if (dupIdx >= 0) spans[dupIdx].isNegated = true;
+          localCorrections.push({ field, from: negMatch.label, to: list[list.length - 1] });
+        }
+      }
+    }
+  });
+
+  return { slots, spans, unknownBrand, corrections: localCorrections };
+}
+
+function scrambleTextStep(spanEl, targetWord) {
+  if (!spanEl || prefersReducedMotion() || targetWord.length > 12) return;
+  const chars = "abcdefghijklmnopqrstuvwxyz";
+  let step = 0;
+  const maxSteps = 5;
+  const tick = () => {
+    step += 1;
+    if (!document.body.contains(spanEl)) return;
+    if (step >= maxSteps) {
+      spanEl.textContent = targetWord;
+      return;
+    }
+    const revealed = Math.floor((step / maxSteps) * targetWord.length);
+    let out = targetWord.slice(0, revealed);
+    for (let i = revealed; i < targetWord.length; i += 1) {
+      out += chars[(targetWord.charCodeAt(i) + step * 7) % chars.length];
+    }
+    spanEl.textContent = out;
+    window.setTimeout(tick, 44);
+  };
+  tick();
 }
 
 function renderTokenHighlights(text, spans) {
   const backdrop = $("#token-backdrop");
+  const shapeWrap = $("#token-shape-wrap");
+  const shapeList = $("#token-shape-list");
+  const srEl = $("#token-sr-summary");
   if (!backdrop) return;
   if (!text) {
     backdrop.innerHTML = "";
+    state.agent.decodedTokens.clear();
+    if (shapeWrap) shapeWrap.hidden = true;
+    if (shapeList) shapeList.innerHTML = "";
+    if (srEl) srEl.textContent = "";
     return;
   }
+  const typeNames = { category: "Category", brand: "Brand", colour: "Colour", size: "Size", budget: "Budget", unknown: "External brand" };
   let html = "";
+  let shapeHtml = "";
   let cursor = 0;
+  const newlyAddedKeys = [];
+  const srParts = [];
+
   spans.forEach((sp) => {
     if (sp.start < cursor) return;
-    if (sp.start > cursor) html += escapeHTML(text.slice(cursor, sp.start));
+    if (sp.start > cursor) {
+      const plainChunk = text.slice(cursor, sp.start).trim();
+      html += escapeHTML(text.slice(cursor, sp.start));
+      if (plainChunk) {
+        shapeHtml += `<span class="shape-plain">${escapeHTML(plainChunk)}</span>`;
+      }
+    }
+    const wordSlice = text.slice(sp.start, sp.end);
+    const attrName = typeNames[sp.type] || sp.type;
     const cls = sp.type === "unknown" ? "tok-unknown" : `tok-${sp.type}`;
-    html += `<mark class="${cls}">${escapeHTML(text.slice(sp.start, sp.end))}</mark>`;
+    const key = `${sp.type}:${sp.start}:${wordSlice}`;
+    const isFresh = !state.agent.decodedTokens.has(key);
+    if (isFresh) {
+      state.agent.decodedTokens.add(key);
+      newlyAddedKeys.push({ key, word: wordSlice });
+    }
+    srParts.push(`${sp.isNegated ? "Superseded " : ""}${attrName} ${sp.label}`);
+    html += `<mark class="${cls}${sp.isNegated ? " is-superseded" : ""}" data-tok-key="${escapeHTML(key)}" data-slot-label="${escapeHTML(attrName)}" aria-label="${escapeHTML(wordSlice)} — ${escapeHTML(attrName)}">${escapeHTML(wordSlice)}</mark>`;
+    if (sp.isNegated) {
+      shapeHtml += `<del class="shape-tok-del" title="Replaced ${escapeHTML(attrName)}">${escapeHTML(wordSlice)}</del>`;
+    } else {
+      shapeHtml += `<button type="button" class="shape-tok ${cls}" data-attr="${escapeHTML(attrName)}" aria-label="${escapeHTML(wordSlice)} (${escapeHTML(attrName)})">${escapeHTML(wordSlice)}<span class="shape-tok-badge">${escapeHTML(attrName)}</span></button>`;
+    }
     cursor = sp.end;
   });
-  if (cursor < text.length) html += escapeHTML(text.slice(cursor));
+  if (cursor < text.length) {
+    const tail = text.slice(cursor);
+    html += escapeHTML(tail);
+    if (tail.trim()) shapeHtml += `<span class="shape-plain">${escapeHTML(tail.trim())}</span>`;
+  }
   backdrop.innerHTML = html + "\n";
   backdrop.scrollTop = $("#request-input").scrollTop;
+
+  const srSummary = srParts.length ? `Recognised ${srParts.join(", ")}` : "";
+  if (shapeWrap && shapeList) {
+    if (spans.length) {
+      shapeList.innerHTML = shapeHtml;
+      shapeList.setAttribute("aria-label", srSummary || "How your request is taking shape");
+      shapeWrap.hidden = false;
+    } else {
+      shapeList.innerHTML = "";
+      shapeList.setAttribute("aria-label", "How your request is taking shape");
+      shapeWrap.hidden = true;
+    }
+  }
+
+  if (srEl) srEl.textContent = srSummary;
+  if (newlyAddedKeys.length && !prefersReducedMotion()) {
+    newlyAddedKeys.forEach(({ key, word }) => {
+      const mk = backdrop.querySelector(`mark[data-tok-key="${CSS.escape(key)}"]`);
+      if (mk) scrambleTextStep(mk, word);
+    });
+  }
 }
 
 function computeGhostAndPredictions(text, slots, unknownBrand) {
@@ -709,6 +869,15 @@ function renderNarrowingMeter(trail = [416]) {
   state.agent.lastNarrowingCount = finalCount;
   const ratio = Math.max(0.04, Math.min(1, finalCount / Math.max(1, total)));
   barEl.style.transform = `scaleX(${ratio})`;
+
+  const dotsWrap = $("#narrowing-dots");
+  if (dotsWrap) {
+    const aliveDots = finalCount === 0 ? 0 : Math.max(1, Math.min(5, Math.ceil((finalCount / Math.max(1, total)) * 5)));
+    $$(".nf-dot", dotsWrap).forEach((dot, idx) => {
+      dot.classList.toggle("is-alive", idx < aliveDots);
+      dot.classList.toggle("is-dropped", idx >= aliveDots);
+    });
+  }
 }
 
 function displaySlotValue(field, value) {
@@ -718,12 +887,18 @@ function displaySlotValue(field, value) {
   return String(value);
 }
 
-function renderSlotChips(filters = {}, { unknownBrand = null, listening = false, conflictingField = null } = {}) {
+function renderSlotChips(
+  filters = {},
+  { unknownBrand = null, listening = false, conflictingField = null, corrections = [] } = {}
+) {
   let validCount = 0;
   let conflictValueCount = 0;
+  const correctionByField = new Map((corrections || []).map((c) => [c.field, c]));
+
   FILTER_FIELDS.forEach(([field]) => {
     const chip = $(`#reading-list .slot-chip[data-field="${field}"]`);
     if (!chip) return;
+    const valRow = $(".slot-value-row", chip);
     const valEl = $(".slot-value", chip);
     const iconEl = $(".slot-state-icon", chip);
     const removeBtn = $(".slot-remove", chip);
@@ -736,9 +911,17 @@ function renderSlotChips(filters = {}, { unknownBrand = null, listening = false,
     if (filled) validCount += 1;
     else if (isConflict && hasValue) conflictValueCount += 1;
 
+    const prevRaw = state.agent.prevSlots[field];
     const prevText = valEl.textContent;
     const prevFound = chip.classList.contains("is-found");
     const nextText = isUnknownBrand ? `${unknownBrand} (?)` : displaySlotValue(field, value);
+
+    const corr = correctionByField.get(field);
+    const oldValChanged =
+      corr?.from ||
+      (prevRaw !== undefined && prevRaw !== null && prevRaw !== "" && value && comparable(prevRaw) !== comparable(value)
+        ? prevRaw
+        : null);
 
     chip.classList.toggle("is-found", filled);
     chip.classList.toggle("is-conflicting", isConflict);
@@ -749,6 +932,7 @@ function renderSlotChips(filters = {}, { unknownBrand = null, listening = false,
     if (filled && (!prevFound || prevText !== nextText)) {
       void chip.offsetWidth;
       chip.classList.add("is-newly-found");
+      M().springPop?.(chip, { fromScale: 0.92, duration: 280 });
     } else if (isConflict) {
       void chip.offsetWidth;
       chip.classList.add("is-conflict-shake");
@@ -757,12 +941,36 @@ function renderSlotChips(filters = {}, { unknownBrand = null, listening = false,
     if (iconEl) {
       iconEl.textContent = isConflict ? "?" : filled ? "✓" : "";
     }
-    chip.title = isUnknownBrand ? `Brand: ${unknownBrand}, not in catalogue` : "";
+    chip.dataset.tooltip = isUnknownBrand ? `Brand: ${unknownBrand} is not stocked` : "";
     valEl.textContent = nextText;
+
+    // F1.4 Strikethrough old value morph + persistent "Updated from ..." caption when inline correction exists
+    chip.querySelectorAll(".slot-old-val, .slot-updated-note").forEach((n) => n.remove());
+    if (oldValChanged && (filled || isConflict)) {
+      const oldLabel = displaySlotValue(field, oldValChanged);
+      const del = document.createElement("del");
+      del.className = "slot-old-val";
+      del.textContent = oldLabel;
+      valRow?.insertBefore(del, valEl);
+      if (!corr?.from && !prefersReducedMotion()) {
+        window.setTimeout(() => del.remove(), 420);
+      }
+
+      const note = document.createElement("span");
+      note.className = "slot-updated-note";
+      note.textContent = `Updated from ${oldLabel}`;
+      chip.querySelector(".slot-trigger")?.appendChild(note);
+      if (!corr?.from) {
+        window.setTimeout(() => note.classList.add("is-fading"), 2200);
+        window.setTimeout(() => note.remove(), 2550);
+      }
+    }
+
+    state.agent.prevSlots[field] = value ?? null;
     if (removeBtn) removeBtn.hidden = (!filled && !isConflict) || state.agent.running;
   });
 
-  // 1.3 Progress bar strictly matches populated chips (0/5 = empty)
+  // Progress bar strictly matches populated chips (0/5 = empty)
   const count = validCount + conflictValueCount;
   $("#reading-count").textContent = `${count} of 5`;
   const mobileSlots = $("#mobile-focus-slots");
@@ -775,6 +983,75 @@ function renderSlotChips(filters = {}, { unknownBrand = null, listening = false,
       seg.classList.toggle("is-filled", idx < validCount);
       seg.classList.toggle("is-conflict", idx >= validCount && idx < count);
     });
+  }
+}
+
+function updateConfidenceBar(uiState, confidence = 0) {
+  const wrap = $("#live-confidence-bar");
+  const fill = $("#conf-meter-fill");
+  const outLabel = $("#conf-outcome-label");
+  if (!wrap || !fill || !outLabel) return;
+
+  const [listenStep, narrowStep] = $$(".conf-step", wrap);
+  wrap.className = "live-confidence-bar";
+  [listenStep, narrowStep, outLabel].forEach((s) => s?.classList.remove("is-passed", "is-current"));
+
+  const pct = Math.max(0.08, Math.min(1, Number(confidence) || 0));
+  if (uiState === "idle") {
+    wrap.classList.add("is-idle");
+    listenStep?.classList.add("is-current");
+    outLabel.textContent = "Awaiting clues";
+    fill.style.transform = "scaleX(0.1)";
+  } else if (uiState === "typing" || uiState === "understanding" || uiState === "searching") {
+    wrap.classList.add("is-typing");
+    listenStep?.classList.add("is-passed");
+    narrowStep?.classList.add("is-current");
+    outLabel.textContent = uiState === "searching" ? "Checking match…" : "Building preview";
+    fill.style.transform = `scaleX(${Math.max(0.28, pct * 0.85)})`;
+  } else if (uiState === "confident_match" && pct >= 0.72) {
+    wrap.classList.add("is-confident");
+    listenStep?.classList.add("is-passed");
+    narrowStep?.classList.add("is-passed");
+    outLabel.classList.add("is-current");
+    outLabel.textContent = `High confidence match · ${Math.round(pct * 100)}%`;
+    fill.style.transform = `scaleX(${pct})`;
+  } else if (uiState === "close_match" || (uiState === "confident_match" && pct < 0.72)) {
+    wrap.classList.add("is-close");
+    listenStep?.classList.add("is-passed");
+    narrowStep?.classList.add("is-passed");
+    outLabel.classList.add("is-current");
+    outLabel.textContent = `Close match · ${Math.round(pct * 100)}%`;
+    fill.style.transform = `scaleX(${Math.max(0.45, pct)})`;
+  } else if (uiState === "needs_clarification") {
+    wrap.classList.add("is-clarify");
+    listenStep?.classList.add("is-passed");
+    narrowStep?.classList.add("is-passed");
+    outLabel.classList.add("is-current");
+    outLabel.textContent = "Need one detail";
+    fill.style.transform = "scaleX(0.42)";
+  } else {
+    wrap.classList.add("is-abstain");
+    listenStep?.classList.add("is-passed");
+    narrowStep?.classList.add("is-passed");
+    outLabel.classList.add("is-current");
+    outLabel.textContent = uiState === "error" ? "Service unavailable" : "Not in catalogue";
+    fill.style.transform = "scaleX(0.12)";
+  }
+}
+
+function setThinkingIndicators(mode) {
+  const orb = $("#thinking-orb");
+  const hb = $("#agent-heartbeat");
+  if (orb) {
+    orb.className = `thinking-orb is-${mode}`;
+  }
+  if (hb) {
+    hb.classList.toggle("is-thinking", mode === "thinking");
+  }
+  if (mode === "thinking") {
+    document.title = `Thinking… · ${state.titleBase}`;
+  } else {
+    document.title = state.titleBase;
   }
 }
 
@@ -820,8 +1097,15 @@ function animateCompletedTrace(data) {
       ? "Asked 1 clarifying question"
       : "Abstained honestly (not in catalogue)";
 
+  const orbState = data.action === "commit" ? "match" : data.action === "clarify" ? "clarify" : "abstain";
   const finalStepStatus = data.action === "commit" && data.result_state === "confident_match" ? "done" : "warn";
+  const corrSteps = (data.corrections || []).map((c) => ({
+    text: `Corrected ${c.field}: ${displaySlotValue(c.field, c.from)} → ${displaySlotValue(c.field, c.to)}`,
+    status: "done",
+  }));
+
   const steps = [
+    ...corrSteps,
     { text: `Understood the request (${slotList || (data.unknown_brand ? `unknown: ${data.unknown_brand}` : "0 details")})`, status: "done" },
     { text: `Searched catalogue (${data.searches || 1} search · ${state.styles.length || 416} styles · ${data.latency_ms || 4} ms)`, status: "done" },
     { text: `Narrowed to ${data.candidates_count ?? (data.alternatives?.length || 0)} candidates`, status: "done" },
@@ -830,11 +1114,13 @@ function animateCompletedTrace(data) {
   ];
 
   if (prefersReducedMotion()) {
+    setThinkingIndicators(orbState);
     renderTrace(steps, finalVerb);
     return;
   }
 
-  // Staggered spinner -> check reveal (100ms per step)
+  // Staggered spinner -> check reveal (100ms per step) + G3.1 orb morph
+  setThinkingIndicators("thinking");
   const initial = steps.map((s, idx) => ({ text: s.text, status: idx === 0 ? "active" : "pending" }));
   renderTrace(initial, "Processing decision trace…");
 
@@ -848,6 +1134,7 @@ function animateCompletedTrace(data) {
         rows[idx + 1].className = "trace-step is-active";
       }
       if (idx === steps.length - 1) {
+        setThinkingIndicators(orbState);
         $("#trace-summary-text").textContent = `${finalVerb} · ${data.latency_ms || 4} ms`;
       }
     }, idx * 100 + 80);
@@ -908,9 +1195,51 @@ function renderAlternativesStrip(alternatives = [], heading = "Close alternative
     </div>`;
 }
 
-function renderFollowupAndFeedbackHTML() {
+function fireSuccessMicroSpark(badgeEl) {
+  if (!badgeEl || prefersReducedMotion()) return;
+  let fired = false;
+  try {
+    fired = sessionStorage.getItem(STORAGE_SPARK_KEY) === "1";
+  } catch (_e) {}
+  if (fired) return;
+  try {
+    sessionStorage.setItem(STORAGE_SPARK_KEY, "1");
+  } catch (_e) {}
+
+  for (let i = 0; i < 8; i += 1) {
+    const spark = document.createElement("span");
+    spark.className = "match-spark";
+    const angle = (Math.PI * 2 * i) / 8;
+    const dist = 16 + (i % 2) * 8;
+    spark.style.setProperty("--sx", `${(Math.cos(angle) * dist).toFixed(1)}px`);
+    spark.style.setProperty("--sy", `${(Math.sin(angle) * dist).toFixed(1)}px`);
+    badgeEl.appendChild(spark);
+    window.setTimeout(() => spark.remove(), 480);
+  }
+}
+
+function buildSpokenMatchSummary(product, uiState, data) {
+  if (uiState === "no_match") {
+    return data.unknown_brand
+      ? `We don't carry ${data.unknown_brand}. Here are similar styles in our catalogue.`
+      : "No item matched all of those constraints. Try relaxing one detail chip.";
+  }
+  if (uiState === "needs_clarification") {
+    return data.clarification?.question || "Which category are you looking for?";
+  }
+  if (!product) return "";
+  const pct = Math.round((Number(data.confidence) || 0.9) * 100);
+  return `${uiState === "close_match" ? "Closest match" : "High confidence match"} at ${pct} percent: ${product.title} for ${product.price} rupees.`;
+}
+
+function renderFollowupAndFeedbackHTML(hasAlternatives = false) {
   const vote = state.agent.feedbackVote;
   return `
+    <div class="one-tap-refinements" role="group" aria-label="One-tap refinements">
+      <button type="button" class="refine-pill" data-refine-pill="cheaper">Cheaper</button>
+      <button type="button" class="refine-pill" data-refine-pill="colour">Different colour</button>
+      ${hasAlternatives ? `<button type="button" class="refine-pill" data-refine-pill="next">Next closest</button>` : ""}
+    </div>
     <div class="result-followup-row">
       <form class="followup-form" id="followup-form">
         <label class="visually-hidden" for="followup-input">Follow-up refinement</label>
@@ -939,34 +1268,45 @@ function renderResultStage(uiState, data = {}) {
   const stage = $("#agent-match");
   if (!stage) return;
   state.agent.uiState = uiState;
+  updateConfidenceBar(uiState, data.confidence);
+
+  const kStrip = $("#karaoke-strip");
+  if (kStrip && uiState === "idle") kStrip.hidden = true;
 
   stage.classList.remove("match-arrived");
 
   if (uiState === "idle") {
+    setThinkingIndicators("idle");
     stage.innerHTML = `
       <div class="result-idle-card">
         <span class="match-rule" aria-hidden="true"></span>
         <div>
           <p class="match-title">Start typing to watch the agent narrow down</p>
-          <p>As you type, recognized tokens light up, the candidate pool shrinks, and OnlySell commits only when confident.</p>
+          <p>As you type, recognised clues light up, the candidate pool shrinks, and OnlySell commits only when confident.</p>
         </div>
       </div>`;
     return;
   }
 
   if (uiState === "understanding" || uiState === "searching") {
+    setThinkingIndicators("thinking");
     stage.innerHTML = `
-      <div class="result-idle-card">
-        <span class="match-rule" aria-hidden="true"></span>
+      <div class="result-idle-card" style="display:block;">
         <div>
           <p class="match-title">${uiState === "understanding" ? "Understanding your request…" : "Searching 416 styles…"}</p>
           <p>Checking category, colour, size, brand, and ₹ budget constraints.</p>
+          <div class="candidate-scan-row" aria-hidden="true">
+            <span class="scan-thumb"></span><span class="scan-thumb"></span><span class="scan-thumb"></span>
+            <span class="scan-thumb"></span><span class="scan-thumb"></span><span class="scan-thumb"></span>
+            <span class="scan-beam"></span>
+          </div>
         </div>
       </div>`;
     return;
   }
 
   if (uiState === "error") {
+    setThinkingIndicators("abstain");
     stage.classList.add("match-arrived");
     stage.innerHTML = `
       <div class="result-error-card">
@@ -979,6 +1319,7 @@ function renderResultStage(uiState, data = {}) {
   }
 
   if (uiState === "no_match") {
+    setThinkingIndicators("abstain");
     stage.classList.add("match-arrived");
     const brandMsg = data.unknown_brand
       ? `We don’t carry ${data.unknown_brand}.`
@@ -990,7 +1331,7 @@ function renderResultStage(uiState, data = {}) {
       <div class="result-nomatch-card">
         <div class="agent-product-top">
           <span class="conf-badge is-amber">Abstained · 0 wrong picks</span>
-          <span>${data.latency_ms ? `${data.latency_ms} ms` : ""}</span>
+          <button type="button" class="button-ghost-link" data-action="speak-match">Listen</button>
         </div>
         <h3>${escapeHTML(brandMsg)}</h3>
         <p>${escapeHTML(subMsg)}</p>
@@ -1000,6 +1341,7 @@ function renderResultStage(uiState, data = {}) {
   }
 
   if (uiState === "needs_clarification") {
+    setThinkingIndicators("clarify");
     stage.classList.add("match-arrived");
     const clar = data.clarification || {
       field: "category",
@@ -1009,7 +1351,7 @@ function renderResultStage(uiState, data = {}) {
     stage.innerHTML = `
       <div class="result-clarify-card">
         <div class="agent-product-top">
-          <span class="conf-badge is-amber">Needs clarification</span>
+          <span class="conf-badge is-amber">Need one detail</span>
           <span>1 question to lock match</span>
         </div>
         <h3>${escapeHTML(clar.question)}</h3>
@@ -1025,15 +1367,23 @@ function renderResultStage(uiState, data = {}) {
   }
 
   // typing preview OR confident_match OR close_match
-  const product = data.product;
+  const allAlts = data.alternatives || [];
+  let product = data.product;
+  let altsToShow = allAlts;
+  if (state.agent.runnerUpOffset > 0 && allAlts.length) {
+    const idx = (state.agent.runnerUpOffset - 1) % allAlts.length;
+    product = allAlts[idx];
+    altsToShow = [data.product, ...allAlts.filter((a) => a.product_id !== product.product_id)].filter(Boolean);
+  }
   if (!product) {
     renderResultStage("idle");
     return;
   }
 
   const isPreview = uiState === "typing";
-  const isClose = uiState === "close_match";
-  const confPct = Math.round((Number(data.confidence) || (isClose ? 0.52 : 0.94)) * 100);
+  const rawConf = Number(data.confidence) || (uiState === "close_match" ? 0.52 : 0.94);
+  const isClose = uiState === "close_match" || (!isPreview && rawConf < 0.72);
+  const confPct = Math.round(rawConf * 100);
   const r = 5.5;
   const circ = 2 * Math.PI * r;
   const dashOffset = circ * (1 - confPct / 100);
@@ -1042,7 +1392,7 @@ function renderResultStage(uiState, data = {}) {
   const badgeText = isPreview
     ? `Preview, not final · ${confPct}%`
     : isClose
-    ? `Closest we found · ${confPct}%`
+    ? `Close match · ${confPct}%`
     : `High confidence · ${confPct}%`;
 
   const checks = buildWhyChecks(product, data.slots || state.agent.filters, data.unmet_fields || []);
@@ -1056,6 +1406,7 @@ function renderResultStage(uiState, data = {}) {
   const matchedStyle = state.styles.find((s) => s.variants.some((v) => v.product_id === product.product_id));
   const pid = escapeHTML(product.product_id);
 
+  setThinkingIndicators(isPreview ? "thinking" : "match");
   stage.classList.add("match-arrived");
   stage.innerHTML = `
     <article class="agent-product ${isPreview ? "is-preview" : ""} ${isClose ? "is-close-match" : ""}">
@@ -1067,9 +1418,9 @@ function renderResultStage(uiState, data = {}) {
           <span class="conf-badge ${badgeClass}">
             <svg class="conf-ring" viewBox="0 0 14 14" aria-hidden="true">
               <circle class="ring-bg" cx="7" cy="7" r="${r}" />
-              <circle class="ring-fg" cx="7" cy="7" r="${r}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${dashOffset.toFixed(1)}" />
+              <circle class="ring-fg" cx="7" cy="7" r="${r}" stroke-dasharray="${circ.toFixed(1)}" stroke-dashoffset="${circ.toFixed(1)}" data-target-offset="${dashOffset.toFixed(1)}" />
             </svg>
-            <span>${escapeHTML(badgeText)}</span>
+            <span class="conf-badge-label">${escapeHTML(badgeText)}</span>
           </span>
           <span>${escapeHTML(product.brand)} · SKU ${pid}</span>
         </div>
@@ -1085,7 +1436,7 @@ function renderResultStage(uiState, data = {}) {
         ${tradeoffText ? `<p class="tradeoff-note">${escapeHTML(tradeoffText)}</p>` : ""}
 
         <details class="why-details">
-          <summary>Why this matched (${checks.filter((c) => c.status === "matched").length} matched)</summary>
+          <summary>Why it fits (${checks.filter((c) => c.status === "matched").length} matched)</summary>
           <ul class="why-matched-list">
             ${checks
               .map(
@@ -1103,13 +1454,14 @@ function renderResultStage(uiState, data = {}) {
           isPreview
             ? ""
             : `<div class="agent-product-actions">
-                <button class="button button-dark" type="button" data-action="agent-add" data-product-id="${pid}">
+                <button class="button button-dark button-primary" type="button" data-action="agent-add" data-product-id="${pid}">
                   <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M6 8h12l1 12H5L6 8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round"/><path d="M12 11v6M9 14h6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg>
                   <span>Add to shortlist</span>
                 </button>
                 <button class="button button-outline" type="button" data-action="see-similar" data-category="${escapeHTML(product.category)}">
                   <span>See similar</span>
                 </button>
+                <button class="button-ghost-link" type="button" data-action="speak-match">Listen</button>
                 ${
                   matchedStyle
                     ? `<button class="button-ghost-link" type="button" data-action="details" data-style-id="${escapeHTML(matchedStyle.id)}" data-product-id="${pid}">Full details</button>`
@@ -1119,8 +1471,20 @@ function renderResultStage(uiState, data = {}) {
         }
       </div>
     </article>
-    ${isPreview ? "" : renderAlternativesStrip(data.alternatives || [])}
-    ${isPreview ? "" : renderFollowupAndFeedbackHTML()}`;
+    ${isPreview ? "" : renderAlternativesStrip(altsToShow)}
+    ${isPreview ? "" : renderFollowupAndFeedbackHTML(allAlts.length > 0)}`;
+
+  // G3.5 Draw confidence SVG ring & G3.7 single session spark flourish + G6.11 haptic
+  const ringFg = stage.querySelector(".ring-fg");
+  if (ringFg) {
+    requestAnimationFrame(() => {
+      ringFg.style.strokeDashoffset = ringFg.dataset.targetOffset || dashOffset.toFixed(1);
+    });
+  }
+  if (!isPreview && !isClose) {
+    fireSuccessMicroSpark(stage.querySelector(".conf-badge"));
+    M().hapticTap?.(10);
+  }
 }
 
 /* --------------------------------------------------------------------------
@@ -1148,6 +1512,7 @@ function updateTelemetryPanel(payload) {
 
   const displayObj = {
     slots: payload.slots || payload.filters || {},
+    corrections: payload.corrections || [],
     confidence: payload.confidence,
     chosen_id: payload.chosen_id ?? null,
     action: payload.action || "abstain",
@@ -1223,13 +1588,13 @@ async function runLivePreview(text) {
     return;
   }
 
-  // Immediate local parse for instant token tinting, chips, funnel & ghost text
-  const local = analyzeTokensLocally(text);
-  renderTokenHighlights(text, local.spans);
-  computeGhostAndPredictions(text, local.slots, local.unknownBrand);
-  const { trail, topStyle } = computeLocalNarrowing(local.slots);
-  renderNarrowingMeter(trail);
-  renderSlotChips(local.slots, { unknownBrand: local.unknownBrand, listening: true });
+    const local = analyzeTokensLocally(text);
+    renderTokenHighlights(text, local.spans);
+    computeGhostAndPredictions(text, local.slots, local.unknownBrand);
+    const { trail, topStyle } = computeLocalNarrowing(local.slots);
+    renderNarrowingMeter(trail);
+    renderSlotChips(local.slots, { unknownBrand: local.unknownBrand, listening: true, corrections: local.corrections });
+    state.agent.corrections = local.corrections || [];
 
   // Cancel any stale in-flight request
   if (state.agent.abortController) state.agent.abortController.abort();
@@ -1246,7 +1611,11 @@ async function runLivePreview(text) {
     state.agent.filters = result.slots || result.filters || local.slots;
     state.agent.unknownBrand = result.unknown_brand || local.unknownBrand;
 
-    renderSlotChips(state.agent.filters, { unknownBrand: state.agent.unknownBrand, listening: false });
+    renderSlotChips(state.agent.filters, {
+      unknownBrand: state.agent.unknownBrand,
+      listening: false,
+      corrections: result.corrections || local.corrections,
+    });
     if (result.narrowing_counts?.length) renderNarrowingMeter(result.narrowing_counts);
     updateTelemetryPanel(result);
 
@@ -1276,7 +1645,9 @@ async function runFullSubmit({ preserveAdjustments = false, baseFilters = null, 
   const request = (overrideText ?? input.value).trim();
 
   window.clearTimeout(state.agent.debounceTimer);
-  window.clearInterval(state.agent.typingSimTimer);
+  window.clearTimeout(state.agent.typingSimTimer);
+  state.agent.playingExampleText = "";
+  state.agent.runnerUpOffset = 0;
   state.agent.requestSeq += 1;
   const devSel = $("#dev-state-switcher");
   if (devSel) devSel.value = "";
@@ -1338,14 +1709,19 @@ async function runFullSubmit({ preserveAdjustments = false, baseFilters = null, 
     state.agent.fuzzyCorrections = result.fuzzy_corrections || {};
 
     const local = analyzeTokensLocally(input.value);
+    const mergedCorrections = result.corrections?.length ? result.corrections : local.corrections || [];
+    state.agent.corrections = mergedCorrections;
+
     renderTokenHighlights(input.value, local.spans);
     renderSlotChips(state.agent.filters, {
       unknownBrand: state.agent.unknownBrand,
       listening: false,
       conflictingField: result.unmet_fields?.[0] || null,
+      corrections: mergedCorrections,
     });
     if (result.narrowing_counts?.length) renderNarrowingMeter(result.narrowing_counts);
 
+    result.corrections = mergedCorrections;
     animateCompletedTrace(result);
     renderResultStage(result.result_state || "no_match", result);
     updateTelemetryPanel(result);
@@ -1370,39 +1746,82 @@ async function runFullSubmit({ preserveAdjustments = false, baseFilters = null, 
   }
 }
 
+function cancelExamplePlayback() {
+  window.clearTimeout(state.agent.typingSimTimer);
+  state.agent.playingExampleText = "";
+}
+
+/* F1.1 Animated example playback: streams word-by-word at 60-80ms (+/-10ms jitter), skips on repeat click */
 function typePromptAndRun(text) {
-  window.clearTimeout(state.agent.debounceTimer);
-  window.clearInterval(state.agent.typingSimTimer);
+  const cleanText = String(text || "").trim();
   const input = $("#request-input");
+
+  // Clicking again during playback skips straight to the end & submits
+  if (state.agent.playingExampleText && state.agent.playingExampleText === cleanText) {
+    cancelExamplePlayback();
+    input.value = cleanText;
+    updateWordCounts(cleanText);
+    const local = analyzeTokensLocally(cleanText);
+    renderTokenHighlights(cleanText, local.spans);
+    renderSlotChips(local.slots, { unknownBrand: local.unknownBrand, corrections: local.corrections });
+    runFullSubmit();
+    return;
+  }
+
+  window.clearTimeout(state.agent.debounceTimer);
+  cancelExamplePlayback();
   state.agent.overrides = {};
   state.agent.removedFields = [];
   state.agent.activeBaseFilters = null;
+  state.agent.prevSlots = {};
+  state.agent.decodedTokens.clear();
   $("#dev-state-switcher").value = "";
 
   if (prefersReducedMotion()) {
-    input.value = text;
-    updateWordCounts(text);
-    const local = analyzeTokensLocally(text);
-    renderTokenHighlights(text, local.spans);
+    input.value = cleanText;
+    updateWordCounts(cleanText);
+    const local = analyzeTokensLocally(cleanText);
+    renderTokenHighlights(cleanText, local.spans);
     runFullSubmit();
     return;
   }
 
   input.value = "";
-  let idx = 0;
-  state.agent.typingSimTimer = window.setInterval(() => {
-    idx += 1;
-    const slice = text.slice(0, idx);
+  input.focus();
+  state.agent.playingExampleText = cleanText;
+  const words = cleanText.split(/\s+/).filter(Boolean);
+  let wIdx = 0;
+
+  const streamNextWord = () => {
+    if (state.agent.playingExampleText !== cleanText) return;
+    wIdx += 1;
+    const slice = words.slice(0, wIdx).join(" ");
     input.value = slice;
+    input.setSelectionRange?.(slice.length, slice.length);
     updateWordCounts(slice);
+
     const local = analyzeTokensLocally(slice);
     renderTokenHighlights(slice, local.spans);
-    renderSlotChips(local.slots, { unknownBrand: local.unknownBrand, listening: true });
-    if (idx >= text.length) {
-      window.clearInterval(state.agent.typingSimTimer);
+    computeGhostAndPredictions(slice, local.slots, local.unknownBrand);
+    const { trail } = computeLocalNarrowing(local.slots);
+    renderNarrowingMeter(trail);
+    renderSlotChips(local.slots, {
+      unknownBrand: local.unknownBrand,
+      listening: wIdx < words.length,
+      corrections: local.corrections,
+    });
+    updateConfidenceBar("typing", Math.min(0.85, 0.25 + Object.values(local.slots).filter(Boolean).length * 0.16));
+
+    if (wIdx >= words.length) {
+      state.agent.playingExampleText = "";
       runFullSubmit();
+      return;
     }
-  }, 18);
+    const jittered = 70 + (Math.random() * 20 - 10); // 60-80ms/word
+    state.agent.typingSimTimer = window.setTimeout(streamNextWord, jittered);
+  };
+
+  streamNextWord();
 }
 
 /* --------------------------------------------------------------------------
@@ -1496,17 +1915,18 @@ function openSlotEditor(field) {
  * Catalogue, Filters, Bag Drawer & Modals (Preserved)
  * -------------------------------------------------------------------------- */
 
+/* F3.3 Unobtrusive demo banner: localStorage dismissal + auto-slim past hero */
 function initDemoBanner() {
   const banner = $("#demo-banner");
   const btn = $("#dismiss-demo-banner");
   if (!banner || !btn) return;
   try {
-    if (sessionStorage.getItem(STORAGE_BANNER_KEY) === "1") banner.hidden = true;
+    if (localStorage.getItem(STORAGE_BANNER_KEY) === "1") banner.hidden = true;
   } catch (_e) {}
   btn.addEventListener("click", () => {
     banner.hidden = true;
     try {
-      sessionStorage.setItem(STORAGE_BANNER_KEY, "1");
+      localStorage.setItem(STORAGE_BANNER_KEY, "1");
     } catch (_e) {}
   });
 }
@@ -1514,12 +1934,24 @@ function initDemoBanner() {
 function initScrollBehaviors() {
   const header = $("#top");
   const sentinel = $("#header-sentinel");
+  const banner = $("#demo-banner");
+  const heroSec = $("#ask");
+  const floatingBtn = $("#floating-match-btn");
+  const howSvgProgress = $("#how-svg-progress");
+
   if (header && sentinel && "IntersectionObserver" in window) {
     new IntersectionObserver((entries) => header.classList.toggle("is-scrolled", !entries[0].isIntersecting), { threshold: 0 }).observe(sentinel);
   }
 
   const navLinks = $$(".primary-nav a[data-nav]");
+  const navContainer = $(".primary-nav");
   const sections = navLinks.map((link) => ({ link, el: document.getElementById(link.dataset.nav) })).filter((i) => i.el);
+
+  const syncNavIndicator = () => {
+    const activeNav = navLinks.find((l) => l.classList.contains("is-active")) || navLinks[0];
+    if (navContainer && activeNav) M().updateSlidingIndicator?.(navContainer, activeNav);
+  };
+
   if (sections.length && "IntersectionObserver" in window) {
     const visibleMap = new Map();
     const spyObs = new IntersectionObserver(
@@ -1535,36 +1967,97 @@ function initScrollBehaviors() {
           }
         });
         navLinks.forEach((link) => link.classList.toggle("is-active", link.dataset.nav === bestId));
+        syncNavIndicator();
       },
       { rootMargin: "-20% 0px -60% 0px", threshold: [0, 0.2, 0.5] }
     );
     sections.forEach(({ el }) => spyObs.observe(el));
+    requestAnimationFrame(syncNavIndicator);
   }
 
   const backToTop = $("#back-to-top");
-  const updateMobileFocusBar = () => {
-    const bar = $("#mobile-focus-bar");
-    if (!bar) return;
-    const isMobile = window.innerWidth <= 820;
-    const runBtn = $("#run-agent");
-    const pastSubmit = runBtn ? runBtn.getBoundingClientRect().bottom < 72 : window.scrollY > 280;
-    const show = isMobile && (state.agent.inputFocused || pastSubmit);
-    bar.hidden = !show;
-    bar.classList.toggle("is-visible", show);
-  };
-  state.agent.updateMobileFocusBar = updateMobileFocusBar;
+  let lastY = window.scrollY || 0;
+  let scrollDirection = "up";
 
+  const updateContextualBars = () => {
+    const curY = window.scrollY || 0;
+    if (curY > lastY + 8) scrollDirection = "down";
+    else if (curY < lastY - 8) scrollDirection = "up";
+    lastY = curY;
+
+    // G5.1 Fallback scroll progress variable
+    const docMax = Math.max(1, document.documentElement.scrollHeight - window.innerHeight);
+    document.documentElement.style.setProperty("--scroll-progress", Math.min(1, curY / docMax).toFixed(4));
+
+    // G5.2 Header auto-hide on scroll-down (except while search/input focused), plus scrolled compact after 24px
+    const headerInputFocused = header?.contains(document.activeElement);
+    if (header) {
+      header.classList.toggle("is-scrolled", curY > 24);
+      const hideHeader = curY > 140 && scrollDirection === "down" && !headerInputFocused && !header.classList.contains("search-open");
+      header.classList.toggle("is-hidden", hideHeader);
+    }
+
+    // F3.3 Auto-slim top demo banner after hero
+    const heroBottom = heroSec ? heroSec.getBoundingClientRect().bottom : 600;
+    const pastHero = heroBottom < 120;
+    if (banner && !banner.hidden) banner.classList.toggle("is-slim", pastHero);
+
+    // F3.4 Desktop floating "Find my match ↑" & back-to-top
+    if (backToTop) backToTop.classList.toggle("is-visible", curY > window.innerHeight * 1.4);
+    if (floatingBtn) floatingBtn.classList.toggle("is-visible", pastHero && window.innerWidth > 820);
+
+    // G5.3 "How it works" SVG line draw progress
+    if (howSvgProgress) {
+      const howEl = $("#how-it-works");
+      if (howEl) {
+        const r = howEl.getBoundingClientRect();
+        const prog = Math.max(0, Math.min(1, (window.innerHeight * 0.85 - r.top) / Math.max(200, r.height * 0.75)));
+        howEl.style.setProperty("--how-draw", String(Math.round((1 - prog) * 100)));
+      }
+    }
+
+    // F0 & F3.4 ONE Contextual Mobile Bottom Bar (Focus Mode vs Catalogue 3-Action Bar)
+    const bar = $("#mobile-context-bar");
+    const catMode = $("#mobile-bar-catalogue");
+    const focusMode = $("#mobile-bar-focus");
+    if (bar && catMode && focusMode) {
+      const isMobile = window.innerWidth <= 820;
+      const inFocusMode = state.agent.inputFocused;
+      const browsingCatalogue = pastHero;
+      const showCatalogueBar = isMobile && !inFocusMode && browsingCatalogue && (scrollDirection === "up" || curY < 260);
+      const show = isMobile && (inFocusMode || showCatalogueBar);
+      bar.hidden = !show;
+      bar.classList.toggle("is-visible", show);
+      focusMode.hidden = !inFocusMode;
+      catMode.hidden = inFocusMode;
+    }
+  };
+  state.agent.updateMobileFocusBar = updateContextualBars;
+
+  let scrollRaf = 0;
   window.addEventListener(
     "scroll",
     () => {
-      if (backToTop) backToTop.classList.toggle("is-visible", window.scrollY > window.innerHeight * 1.5);
-      updateMobileFocusBar();
+      if (scrollRaf) return;
+      scrollRaf = requestAnimationFrame(() => {
+        scrollRaf = 0;
+        updateContextualBars();
+      });
     },
     { passive: true }
   );
-  window.addEventListener("resize", updateMobileFocusBar, { passive: true });
-  updateMobileFocusBar();
-  backToTop?.addEventListener("click", () => window.scrollTo({ top: 0, behavior: prefersReducedMotion() ? "auto" : "smooth" }));
+  window.addEventListener("resize", () => {
+    updateContextualBars();
+    syncNavIndicator();
+  }, { passive: true });
+  updateContextualBars();
+
+  backToTop?.addEventListener("click", () => M().smoothScrollToElement?.(document.body, 0));
+  floatingBtn?.addEventListener("click", (e) => {
+    e.preventDefault();
+    M().smoothScrollToElement?.($("#ask"), 72);
+    window.setTimeout(() => $("#request-input")?.focus({ preventScroll: true }), 490);
+  });
 }
 
 function populateSelect(select, values, label) {
@@ -1719,13 +2212,16 @@ function getVisibleStyles() {
   return styles;
 }
 
-function productCard(style, index) {
+function productCard(style, index, prevShownCount = 0) {
   const variants = getMatchingVariants(style);
   const preId = state.selectedCardSize.get(style.id);
   const activeVar = variants.find((v) => v.product_id === preId) || variants[0] || style.variants[0];
   const multi = variants.length > 1;
   const openInline = state.inlineSizeOpenId === style.id;
   const swatch = COLOR_SWATCHES[String(style.colour).toLowerCase()] || "#777";
+  const catLower = comparable(style.category);
+  const photos = CATEGORY_PHOTOS[catLower] || [];
+  const altBase = photos.length > 1 ? photos[(photos.indexOf(photoBaseForProduct(style.category, style.id)) + 1) % photos.length] : "";
 
   const sizeChips =
     variants.length === 1 && !variants[0].size
@@ -1738,36 +2234,88 @@ function productCard(style, index) {
           })
           .join("");
 
-  const inlinePanel = multi
-    ? `<div class="inline-size-panel" ${openInline ? "" : "hidden"}>
-        <div class="inline-size-header"><span>Choose a size</span><button type="button" class="inline-size-close" data-action="close-inline-size">Cancel</button></div>
-        <div class="size-chips-row">${variants.map((v) => `<button type="button" class="size-chip ${activeVar.product_id === v.product_id ? "is-selected" : ""}" data-action="card-size-pick" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(v.product_id)}">${escapeHTML(v.size || "Std")}</button>`).join("")}</div>
-        <button type="button" class="inline-size-confirm" data-action="confirm-inline-add" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(activeVar.product_id)}">Add size ${escapeHTML(activeVar.size || "Std")} to bag</button>
-      </div>`
+  // F2.2 & G8.2 Quick-add size overlay inside media frame (unavailable sizes disabled & struck-through)
+  const canonicalSizes =
+    CATEGORY_SIZE_SETS[catLower] ??
+    (catLower.includes("jeans")
+      ? CATEGORY_SIZE_SETS.jeans
+      : catLower.includes("running") || catLower.includes("sneaker") || catLower.includes("sandal")
+      ? CATEGORY_SIZE_SETS.sneakers
+      : CATEGORY_SIZE_SETS.apparel);
+
+  const variantBySize = new Map(style.variants.map((v) => [comparable(v.size), v]));
+  const overlayButtons = canonicalSizes.length
+    ? canonicalSizes
+        .map((sz) => {
+          const hit = variantBySize.get(comparable(sz));
+          const inBudget = hit && Number(hit.price) <= state.filters.maxPrice;
+          return hit && inBudget
+            ? `<button type="button" class="quick-size-btn" data-action="confirm-inline-add" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(hit.product_id)}" aria-label="Quick add size ${escapeHTML(sz)} to bag">${escapeHTML(sz)}</button>`
+            : `<button type="button" class="quick-size-btn" disabled aria-label="Size ${escapeHTML(sz)} unavailable">${escapeHTML(sz)}</button>`;
+        })
+        .join("")
+    : `<button type="button" class="quick-size-btn" data-action="agent-add" data-product-id="${escapeHTML(activeVar.product_id)}">Add to bag</button>`;
+
+  const sizeOverlayHTML = `
+    <div class="quick-size-overlay" role="group" aria-label="Quick add size">
+      <span class="quick-size-title">${canonicalSizes.length ? "Quick add size" : "Quick add"}</span>
+      <div class="quick-size-grid">${overlayButtons}</div>
+    </div>`;
+
+  const altImgHTML = altBase
+    ? `<img class="card-alt-photo" src="${altBase}.webp" alt="" width="480" height="600" loading="lazy" decoding="async" aria-hidden="true" />`
     : "";
 
-  return `<article class="product-card" style="--card-delay:${Math.min(index % PAGE_SIZE, 10) * 32}ms" data-style-id="${escapeHTML(style.id)}">
+  const delayIdx = prevShownCount > 0 && index >= prevShownCount ? Math.min(index - prevShownCount, 11) : Math.min(index % PAGE_SIZE, 10);
+
+  return `<article class="product-card ${openInline ? "is-picker-open" : ""}" style="--card-delay:${delayIdx * 40}ms" data-style-id="${escapeHTML(style.id)}">
     <div class="product-media">
-      <button type="button" class="product-media-btn" data-action="details" data-style-id="${escapeHTML(style.id)}" aria-label="Inspect ${escapeHTML(style.title)}">${productPictureHTML(style, { eager: index < 4 })}</button>
+      <button type="button" class="product-media-btn" data-action="details" data-style-id="${escapeHTML(style.id)}" aria-label="Inspect ${escapeHTML(style.title)}">
+        ${productPictureHTML(style, { eager: index < 4, className: "card-main-photo" })}
+        ${altImgHTML}
+      </button>
       <span class="card-colour-badge"><span class="colour-dot" style="--swatch:${swatch}" aria-hidden="true"></span><span>${escapeHTML(style.colour)}</span></span>
-      <div class="quick-add-wrap"><button class="quick-add-btn" type="button" data-action="quick-add" data-style-id="${escapeHTML(style.id)}" data-product-id="${escapeHTML(activeVar.product_id)}">${multi && !preId ? "Quick add · Size" : "Add to bag"}</button></div>
+      <button type="button" class="card-ask-agent-btn" data-action="ask-card-agent" data-style-id="${escapeHTML(style.id)}">Ask the agent →</button>
+      ${sizeOverlayHTML}
     </div>
     <div class="product-card-info">
       <div class="product-meta"><span>${escapeHTML(style.brand)}</span><span>${escapeHTML(style.category)}</span></div>
       <h3><button type="button" data-action="details" data-style-id="${escapeHTML(style.id)}">${escapeHTML(style.title)}</button></h3>
       <div class="size-chips-row" role="group" aria-label="Available sizes">${sizeChips}</div>
-      ${inlinePanel}
-      <div class="product-card-footer"><strong>${money(style.price)}</strong><button type="button" class="inspect-link" data-action="details" data-style-id="${escapeHTML(style.id)}">Details</button></div>
+      <div class="product-card-footer">
+        <strong>${money(style.price)}</strong>
+        <button type="button" class="inspect-link" data-action="quick-add-toggle" data-style-id="${escapeHTML(style.id)}">${multi ? "Sizes +" : "Quick add"}</button>
+      </div>
     </div>
   </article>`;
 }
 
-function renderShop() {
+function renderShop({ useFlip = false, prevShownCount = 0 } = {}) {
   const visible = getVisibleStyles();
   const shown = visible.slice(0, state.visibleCount);
   const grid = $("#product-grid");
-  grid.innerHTML = shown.map(productCard).join("");
-  grid.setAttribute("aria-busy", "false");
+
+  const doRender = () => {
+    grid.innerHTML = shown.map((s, idx) => productCard(s, idx, prevShownCount)).join("");
+    grid.setAttribute("aria-busy", "false");
+  };
+
+  if (useFlip && M().flipGridUpdate) {
+    M().flipGridUpdate(grid, doRender, { cap: 24 });
+  } else {
+    doRender();
+  }
+
+  // G6.5 Fade-in on image decode
+  $$(".product-media img", grid).forEach((img) => {
+    if (!img.complete) {
+      img.classList.add("is-fade-pending");
+      const done = () => img.classList.remove("is-fade-pending");
+      img.addEventListener("load", done, { once: true });
+      img.addEventListener("error", done, { once: true });
+    }
+  });
+
   $("#results-count").textContent = visible.length
     ? `Showing ${shown.length} of ${visible.length.toLocaleString("en-IN")} styles`
     : "Showing 0 styles";
@@ -1784,6 +2332,10 @@ function renderShop() {
       btn.setAttribute("aria-pressed", String(active));
     }
   });
+  const catList = $("#category-chips");
+  const activeCatBtn = catList?.querySelector(".is-active");
+  if (catList && activeCatBtn) M().updateSlidingIndicator?.(catList, activeCatBtn);
+
   syncColourTrigger();
   renderActiveFilters();
 }
@@ -1806,12 +2358,14 @@ function clearFilters() {
 function openDialog(dialog, trigger = null) {
   if (!dialog || dialog.open) return;
   state.lastDialogTrigger = trigger || document.activeElement;
+  document.body.style.overflow = "hidden";
   dialog.showModal();
   $("[data-close-dialog]", dialog)?.focus();
 }
 
 function setupDialogFocusTrap(dialog) {
   dialog.addEventListener("close", () => {
+    document.body.style.overflow = "";
     if (state.lastDialogTrigger?.focus) {
       state.lastDialogTrigger.focus();
       state.lastDialogTrigger = null;
@@ -1830,36 +2384,57 @@ function openDetails(styleId, preferredProductId = "", triggerEl = null) {
   const opts = style.variants
     .map((v) => `<option value="${escapeHTML(v.product_id)}" ${v.product_id === variant.product_id ? "selected" : ""}>${v.size ? `Size ${escapeHTML(v.size)}` : "One size"}</option>`)
     .join("");
-  dialog.innerHTML = `
-    <div class="dialog-head">
-      <div><p class="section-eyebrow">${escapeHTML(style.brand)} · ${escapeHTML(style.category)}</p><h2 id="detail-title">${escapeHTML(style.title)}</h2></div>
-      <button class="icon-button" type="button" data-close-dialog aria-label="Close product details"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
-    </div>
-    <div class="detail-content">
-      <div class="detail-media">${productPictureHTML(style, { eager: true })}</div>
-      <div class="detail-info">
-        <strong class="detail-price">${money(style.price)}</strong>
-        <p class="detail-description">${escapeHTML(style.description)}</p>
-        <dl class="detail-attributes"><dt>Colour</dt><dd>${escapeHTML(style.colour)}</dd><dt>Available sizes</dt><dd>${style.variants.length}</dd><dt>Catalogue ID</dt><dd id="detail-product-id">${escapeHTML(variant.product_id)}</dd></dl>
-        <label class="detail-size-label" for="detail-size">Choose a size</label>
-        <select class="detail-size-select" id="detail-size">${opts}</select>
-        <button class="button button-dark button-primary detail-add" type="button" data-action="detail-add"><span>Add to bag</span></button>
-        <p class="detail-note">Prices, sizes, and product IDs match our live catalogue.</p>
+  const populate = () => {
+    dialog.innerHTML = `
+      <div class="dialog-head">
+        <div><p class="section-eyebrow">${escapeHTML(style.brand)} · ${escapeHTML(style.category)}</p><h2 id="detail-title">${escapeHTML(style.title)}</h2></div>
+        <button class="icon-button" type="button" data-close-dialog aria-label="Close product details"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round"/></svg></button>
       </div>
-    </div>`;
-  $("#detail-size", dialog)?.addEventListener("change", (e) => {
-    $("#detail-product-id", dialog).textContent = e.target.value;
-  });
-  openDialog(dialog, triggerEl);
+      <div class="detail-content">
+        <div class="detail-media" style="view-transition-name: hero-product;">${productPictureHTML(style, { eager: true })}</div>
+        <div class="detail-info">
+          <strong class="detail-price">${money(style.price)}</strong>
+          <p class="detail-description">${escapeHTML(style.description)}</p>
+          <dl class="detail-attributes"><dt>Colour</dt><dd>${escapeHTML(style.colour)}</dd><dt>Available sizes</dt><dd>${style.variants.length}</dd><dt>Catalogue ID</dt><dd id="detail-product-id">${escapeHTML(variant.product_id)}</dd></dl>
+          <label class="detail-size-label" for="detail-size">Choose a size</label>
+          <select class="detail-size-select" id="detail-size">${opts}</select>
+          <button class="button button-dark button-primary detail-add" type="button" data-action="detail-add"><span>Add to bag</span></button>
+          <p class="detail-note">Prices, sizes, and product IDs match our live catalogue.</p>
+        </div>
+      </div>`;
+    $("#detail-size", dialog)?.addEventListener("change", (e) => {
+      $("#detail-product-id", dialog).textContent = e.target.value;
+    });
+    openDialog(dialog, triggerEl);
+  };
+  const cardImg = triggerEl?.closest?.(".product-card, .agent-product")?.querySelector("img");
+  if (cardImg && document.startViewTransition && !prefersReducedMotion()) {
+    cardImg.style.viewTransitionName = "hero-product";
+    M().withViewTransition(() => {
+      cardImg.style.viewTransitionName = "";
+      populate();
+    });
+  } else {
+    populate();
+  }
 }
 
-function toast(msg) {
+/* G6.8 Interactive toast with Undo + shrinking progress sliver */
+function toast(msg, undoFn = null) {
   const el = $("#toast");
-  if (!el) return;
-  el.textContent = msg;
+  const msgEl = $("#toast-msg");
+  const undoBtn = $("#toast-undo-btn");
+  if (!el || !msgEl) return;
+  state.lastToastUndo = undoFn;
+  msgEl.textContent = msg;
+  if (undoBtn) undoBtn.hidden = typeof undoFn !== "function";
+  el.classList.remove("is-visible");
+  void el.offsetWidth;
   el.classList.add("is-visible");
   window.clearTimeout(state.toastTimer);
-  state.toastTimer = window.setTimeout(() => el.classList.remove("is-visible"), 2400);
+  state.toastTimer = window.setTimeout(() => {
+    if (!el.matches(":hover")) el.classList.remove("is-visible");
+  }, 2600);
 }
 
 function flyToBag(sourceEl, product) {
@@ -1902,6 +2477,19 @@ function saveCart() {
   } catch (_e) {}
 }
 
+function spawnPlusOneFloat(anchorEl) {
+  if (!anchorEl || prefersReducedMotion()) return;
+  const r = anchorEl.getBoundingClientRect();
+  if (!r.width) return;
+  const el = document.createElement("span");
+  el.className = "float-plus-one";
+  el.textContent = "+1";
+  el.style.left = `${r.left + r.width / 2 - 8}px`;
+  el.style.top = `${r.top - 6}px`;
+  document.body.appendChild(el);
+  window.setTimeout(() => el.remove(), 540);
+}
+
 function addToBag(productId, triggerBtn = null) {
   const product = state.productById.get(productId);
   if (!product) return;
@@ -1915,11 +2503,13 @@ function addToBag(productId, triggerBtn = null) {
   badge.classList.remove("is-popped");
   void badge.offsetWidth;
   badge.classList.add("is-popped");
+  M().hapticTap?.(10);
 
   if (triggerBtn) {
+    spawnPlusOneFloat(triggerBtn);
     const media = triggerBtn.closest(".product-card, .agent-product, .alt-mini-card")?.querySelector("img") || triggerBtn;
     flyToBag(media, product);
-    if (!triggerBtn.classList.contains("detail-add")) {
+    if (!triggerBtn.classList.contains("detail-add") && !triggerBtn.classList.contains("quick-size-btn")) {
       const orig = triggerBtn.innerHTML;
       triggerBtn.classList.add("is-added");
       triggerBtn.textContent = "Added ✓";
@@ -1931,7 +2521,14 @@ function addToBag(productId, triggerBtn = null) {
       }, 1500);
     }
   }
-  toast(`${product.title} added to your bag`);
+  toast(`${product.title} added to your bag`, () => {
+    const item = state.cart.find((i) => i.id === productId);
+    if (!item) return;
+    item.quantity -= 1;
+    if (item.quantity <= 0) state.cart = state.cart.filter((i) => i.id !== productId);
+    saveCart();
+    renderBag();
+  });
 }
 
 function renderBag() {
@@ -1940,6 +2537,8 @@ function renderBag() {
   badge.textContent = String(totalCount);
   badge.dataset.count = String(totalCount);
   badge.classList.toggle("has-items", totalCount > 0);
+  const mBag = $("#mobile-bar-bag-count");
+  if (mBag) mBag.textContent = String(totalCount);
   $("#open-bag")?.setAttribute("aria-label", `Open bag, ${totalCount} ${totalCount === 1 ? "item" : "items"}`);
 
   const valid = state.cart.map((i) => ({ ...i, product: state.productById.get(i.id) })).filter((i) => i.product);
@@ -2055,8 +2654,9 @@ function bindEvents() {
     e.currentTarget.setAttribute("aria-expanded", String(open));
   });
 
-  // Keystroke predictive understanding (120ms debounce)
+  // Keystroke predictive understanding (120ms debounce) — cancels example playback
   input.addEventListener("input", () => {
+    cancelExamplePlayback();
     $("#dev-state-switcher").value = "";
     $("#note-field-group").classList.remove("is-invalid");
     $("#request-error").hidden = true;
@@ -2068,6 +2668,8 @@ function bindEvents() {
     const local = analyzeTokensLocally(input.value);
     renderTokenHighlights(input.value, local.spans);
     computeGhostAndPredictions(input.value, local.slots, local.unknownBrand);
+    renderSlotChips(local.slots, { unknownBrand: local.unknownBrand, listening: true, corrections: local.corrections });
+    state.agent.corrections = local.corrections || [];
 
     window.clearTimeout(state.agent.debounceTimer);
     state.agent.debounceTimer = window.setTimeout(() => {
@@ -2096,15 +2698,26 @@ function bindEvents() {
 
   $("#mobile-focus-submit")?.addEventListener("click", () => {
     state.agent.inputFocused = false;
+    state.agent.updateMobileFocusBar?.();
     if (!input.value.trim()) {
-      $("#ask")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+      M().smoothScrollToElement?.($("#ask"), 72);
       input.focus();
-      state.agent.updateMobileFocusBar?.();
       return;
     }
-    state.agent.updateMobileFocusBar?.();
-    $("#ask")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    M().smoothScrollToElement?.($("#ask"), 72);
     runFullSubmit();
+  });
+
+  $("#mbar-matcher")?.addEventListener("click", () => {
+    M().smoothScrollToElement?.($("#ask"), 72);
+    window.setTimeout(() => input.focus(), 460);
+  });
+  $("#mbar-filters")?.addEventListener("click", () => $("#open-mobile-filters")?.click());
+  $("#mbar-bag")?.addEventListener("click", () => $("#open-bag")?.click());
+  $("#toast-undo-btn")?.addEventListener("click", () => {
+    state.lastToastUndo?.();
+    state.lastToastUndo = null;
+    $("#toast")?.classList.remove("is-visible");
   });
 
   // Tab accepts ghost completion, Esc dismisses, Cmd/Ctrl+Enter submits
@@ -2169,17 +2782,164 @@ function bindEvents() {
     }
   });
 
-  // Search + / shortcut
+  // Search + / shortcut + F3.2 combobox/listbox suggestions (80ms debounce)
+  const searchWrap = $("#header-search-wrap");
+  const searchBox = $(".header-search", searchWrap);
   const searchInput = $("#shop-search");
   const searchClear = $("#search-clear");
+  const searchDd = $("#search-dropdown");
+  const searchLive = $("#search-live-count");
   const header = $("#top");
   const mobileSearchBtn = $("#mobile-search-toggle");
+  let escGuardUntil = 0;
+
+  const highlightSub = (txt, q) => {
+    if (!q) return escapeHTML(txt);
+    const idx = txt.toLowerCase().indexOf(q.toLowerCase());
+    if (idx < 0) return escapeHTML(txt);
+    return `${escapeHTML(txt.slice(0, idx))}<mark>${escapeHTML(txt.slice(idx, idx + q.length))}</mark>${escapeHTML(txt.slice(idx + q.length))}`;
+  };
+
+  const closeSearchDropdown = () => {
+    window.clearTimeout(state.searchDdTimer);
+    if (!searchDd) return;
+    searchDd.hidden = true;
+    searchDd.setAttribute("hidden", "");
+    searchDd.classList.remove("is-open");
+    searchWrap?.setAttribute("aria-expanded", "false");
+    state.searchDdIndex = -1;
+  };
+
+  const renderSearchDropdown = (rawQuery) => {
+    if (!searchDd) return;
+    const q = rawQuery.trim();
+    const cmp = comparable(q);
+    const matchingCats = state.categories
+      .map((c) => c.name || c)
+      .filter((c) => !cmp || comparable(c).includes(cmp))
+      .slice(0, 3);
+    const matchingStyles = state.styles
+      .filter((s) => !cmp || comparable(`${s.title} ${s.brand} ${s.category} ${s.colour}`).includes(cmp))
+      .slice(0, 4);
+
+    const rows = [];
+    if (matchingStyles.length) {
+      rows.push(`<div class="search-dd-section">Products</div>`);
+      matchingStyles.forEach((s) => {
+        const base = photoBaseForProduct(s.category, s.id);
+        rows.push(
+          `<button type="button" class="search-dd-item" role="option" data-dd-type="product" data-style-id="${escapeHTML(s.id)}">
+            <img src="${base}.webp" alt="" width="34" height="42" />
+            <span class="search-dd-meta">
+              <span class="search-dd-title">${highlightSub(s.title, q)}</span>
+              <span class="search-dd-sub">${escapeHTML(s.brand)} · ${money(s.price)}</span>
+            </span>
+          </button>`
+        );
+      });
+    }
+    if (matchingCats.length) {
+      rows.push(`<div class="search-dd-section">Categories</div>`);
+      matchingCats.forEach((cat) => {
+        rows.push(
+          `<button type="button" class="search-dd-item" role="option" data-dd-type="category" data-cat-name="${escapeHTML(cat)}">
+            <span class="search-dd-meta"><span class="search-dd-title">${highlightSub(cat, q)}</span></span>
+          </button>`
+        );
+      });
+    }
+    rows.push(
+      `<button type="button" class="search-dd-item search-dd-agent" role="option" data-dd-type="agent" data-query="${escapeHTML(q || "Pacevo navy track pants")}">
+        <span>Ask the agent${q ? ` for “${escapeHTML(q)}”` : " instead"}</span>
+        <span aria-hidden="true">→</span>
+      </button>`
+    );
+
+    searchDd.innerHTML = rows.join("");
+    searchDd.hidden = false;
+    searchDd.removeAttribute("hidden");
+    searchDd.classList.add("is-open");
+    searchWrap?.setAttribute("aria-expanded", "true");
+    state.searchDdIndex = -1;
+    if (searchLive) {
+      searchLive.textContent = `${matchingStyles.length} ${matchingStyles.length === 1 ? "product" : "products"}, ${matchingCats.length} ${matchingCats.length === 1 ? "category" : "categories"}`;
+    }
+  };
 
   searchInput.addEventListener("input", (e) => {
-    state.filters.query = e.target.value;
-    searchClear.hidden = !e.target.value;
+    const val = e.target.value;
+    state.filters.query = val;
+    searchClear.hidden = !val;
     state.visibleCount = PAGE_SIZE;
-    renderShop();
+    window.clearTimeout(state.searchDdTimer);
+    state.searchDdTimer = window.setTimeout(() => {
+      renderSearchDropdown(val);
+      renderShop({ useFlip: true });
+    }, 80);
+  });
+
+  searchInput.addEventListener("focus", () => {
+    if (performance.now() < escGuardUntil) return;
+    if (state.styles.length) renderSearchDropdown(searchInput.value);
+  });
+
+  window.addEventListener(
+    "keydown",
+    (e) => {
+      if ((e.key === "Escape" || e.code === "Escape" || e.keyCode === 27) && searchDd && !searchDd.hidden) {
+        escGuardUntil = performance.now() + 220;
+        e.preventDefault();
+        closeSearchDropdown();
+        if (document.activeElement === searchInput) searchInput.blur();
+      }
+    },
+    true
+  );
+
+  searchInput.addEventListener("keydown", (e) => {
+    if (e.key === "Escape" || e.code === "Escape" || e.keyCode === 27) {
+      escGuardUntil = performance.now() + 220;
+      e.preventDefault();
+      e.stopPropagation();
+      closeSearchDropdown();
+      searchInput.blur();
+      return;
+    }
+    if (!searchDd || searchDd.hidden) return;
+    const items = $$(".search-dd-item", searchDd);
+    if (!items.length) return;
+    if (e.key === "ArrowDown") {
+      e.preventDefault();
+      state.searchDdIndex = (state.searchDdIndex + 1) % items.length;
+      items.forEach((it, i) => it.classList.toggle("is-selected", i === state.searchDdIndex));
+    } else if (e.key === "ArrowUp") {
+      e.preventDefault();
+      state.searchDdIndex = state.searchDdIndex <= 0 ? items.length - 1 : state.searchDdIndex - 1;
+      items.forEach((it, i) => it.classList.toggle("is-selected", i === state.searchDdIndex));
+    } else if (e.key === "Enter" && state.searchDdIndex >= 0) {
+      e.preventDefault();
+      items[state.searchDdIndex]?.click();
+    }
+  });
+
+  searchDd?.addEventListener("click", (e) => {
+    const item = e.target.closest(".search-dd-item");
+    if (!item) return;
+    e.stopPropagation();
+    const type = item.dataset.ddType;
+    closeSearchDropdown();
+    if (type === "product") {
+      openDetails(item.dataset.styleId, "", item);
+    } else if (type === "category") {
+      state.filters.category = item.dataset.catName || "";
+      state.visibleCount = PAGE_SIZE;
+      renderShop({ useFlip: true });
+      M().smoothScrollToElement?.($("#shop"), 72);
+    } else if (type === "agent") {
+      const cleaned = (item.dataset.query || searchInput.value || "").replace(/^\/+/, "").trim() || "Pacevo navy track pants";
+      M().smoothScrollToElement?.($("#ask"), 72);
+      window.setTimeout(() => typePromptAndRun(cleaned), 180);
+    }
   });
 
   searchClear.addEventListener("click", () => {
@@ -2187,7 +2947,8 @@ function bindEvents() {
     state.filters.query = "";
     searchClear.hidden = true;
     state.visibleCount = PAGE_SIZE;
-    renderShop();
+    closeSearchDropdown();
+    renderShop({ useFlip: true });
     searchInput.focus();
   });
 
@@ -2207,11 +2968,19 @@ function bindEvents() {
         header.classList.add("search-open");
         mobileSearchBtn?.setAttribute("aria-expanded", "true");
       }
+      searchBox?.classList.add("is-shortcut-glow");
+      window.setTimeout(() => searchBox?.classList.remove("is-shortcut-glow"), 900);
       searchInput.focus();
+      if (state.styles.length) renderSearchDropdown(searchInput.value);
     } else if (e.key === "Escape") {
       if (!$("#hard-cases-menu").hidden) {
         $("#hard-cases-menu").hidden = true;
         $("#hard-cases-btn").setAttribute("aria-expanded", "false");
+      }
+      if (searchDd && !searchDd.hidden) closeSearchDropdown();
+      if ($(".product-card.is-picker-open")) {
+        state.inlineSizeOpenId = null;
+        $$(".product-card.is-picker-open").forEach((c) => c.classList.remove("is-picker-open"));
       }
       if (!$("#slot-editor").hidden) closeSlotEditor();
       if (document.activeElement === searchInput) searchInput.blur();
@@ -2229,22 +2998,31 @@ function bindEvents() {
   $("#brand-filter").addEventListener("change", (e) => {
     state.filters.brand = e.target.value;
     state.visibleCount = PAGE_SIZE;
-    renderShop();
+    renderShop({ useFlip: true });
   });
   $("#size-filter").addEventListener("change", (e) => {
     state.filters.size = e.target.value;
     state.visibleCount = PAGE_SIZE;
-    renderShop();
+    renderShop({ useFlip: true });
   });
   $("#sort-filter").addEventListener("change", (e) => {
     state.filters.sort = e.target.value;
-    renderShop();
+    renderShop({ useFlip: true });
   });
+  // F2.4 Price slider: instant rAF label update + aria-valuetext, 150ms debounced re-filter
   $("#budget-filter").addEventListener("input", (e) => {
-    state.filters.maxPrice = Number(e.target.value);
-    $("#budget-value").textContent = money(state.filters.maxPrice);
-    state.visibleCount = PAGE_SIZE;
-    renderShop();
+    const val = Number(e.target.value);
+    state.filters.maxPrice = val;
+    e.target.setAttribute("aria-valuetext", `Up to ${money(val)}`);
+    cancelAnimationFrame(state.priceLabelRaf);
+    state.priceLabelRaf = requestAnimationFrame(() => {
+      $("#budget-value").textContent = money(val);
+    });
+    window.clearTimeout(state.priceSliderTimer);
+    state.priceSliderTimer = window.setTimeout(() => {
+      state.visibleCount = PAGE_SIZE;
+      renderShop({ useFlip: true });
+    }, 150);
   });
 
   $("#open-mobile-filters")?.addEventListener("click", (e) => {
@@ -2278,8 +3056,9 @@ function bindEvents() {
   });
   $("#empty-clear").addEventListener("click", clearFilters);
   $("#load-more").addEventListener("click", () => {
+    const prevShown = Math.min(state.visibleCount, getVisibleStyles().length);
     state.visibleCount += PAGE_SIZE;
-    renderShop();
+    renderShop({ prevShownCount: prevShown });
   });
 
   $("#open-bag").addEventListener("click", (e) => openDialog($("#bag-drawer"), e.currentTarget));
@@ -2315,6 +3094,44 @@ function handleDocumentClick(event) {
   if (colourPop && !colourPop.hidden && colourWrap && !colourWrap.contains(event.target)) {
     colourPop.hidden = true;
     $("#colour-dropdown-trigger")?.setAttribute("aria-expanded", "false");
+  }
+
+  const searchWrapEl = $("#header-search-wrap");
+  const searchDdEl = $("#search-dropdown");
+  if (searchDdEl && !searchDdEl.hidden && searchWrapEl && !searchWrapEl.contains(event.target)) {
+    searchDdEl.hidden = true;
+    searchWrapEl.setAttribute("aria-expanded", "false");
+  }
+
+  if (state.inlineSizeOpenId && !event.target.closest(".product-card.is-picker-open")) {
+    state.inlineSizeOpenId = null;
+    $$(".product-card.is-picker-open").forEach((c) => c.classList.remove("is-picker-open"));
+  }
+
+  const heroCat = event.target.closest("[data-hero-category]");
+  if (heroCat) {
+    state.filters.category = heroCat.dataset.heroCategory || "";
+    state.visibleCount = PAGE_SIZE;
+    M().withViewTransition?.(() => renderShop({ useFlip: true })) ?? renderShop({ useFlip: true });
+    M().smoothScrollToElement?.($("#shop"), 72);
+    return;
+  }
+
+  const refinePill = event.target.closest("[data-refine-pill]");
+  if (refinePill) {
+    const mode = refinePill.dataset.refinePill;
+    if (mode === "cheaper") {
+      runFullSubmit({ baseFilters: state.agent.filters, overrideText: "make it cheaper" });
+    } else if (mode === "colour") {
+      const altColours = (state.agent.lastPayload?.alternatives || []).map((a) => a.colour).filter((c) => c && c !== state.agent.filters.colour);
+      const nextCol = altColours[0] || (state.agent.filters.colour === "black" ? "navy" : "black");
+      state.agent.overrides.colour = nextCol;
+      runFullSubmit({ preserveAdjustments: true, baseFilters: state.agent.filters });
+    } else if (mode === "next") {
+      state.agent.runnerUpOffset += 1;
+      renderResultStage(state.agent.uiState, state.agent.lastPayload || {});
+    }
+    return;
   }
 
   const hcItem = event.target.closest("[data-hard-case]");
@@ -2456,13 +3273,37 @@ function handleDocumentClick(event) {
   if (control.hasAttribute("data-category")) {
     state.filters.category = control.dataset.category || "";
     state.visibleCount = PAGE_SIZE;
-    renderShop();
+    M().withViewTransition?.(() => renderShop({ useFlip: true })) ?? renderShop({ useFlip: true });
     return;
   }
 
   const { action, styleId, productId } = control.dataset;
   if (action === "details") openDetails(styleId, productId || "", control);
-  else if (action === "card-size-pick") {
+  else if (action === "speak-match") {
+    const p = state.agent.lastPayload;
+    const sum = buildSpokenMatchSummary(p?.product, state.agent.uiState, p || {});
+    if (sum) state.voiceController?.speakSummary(sum, $("#agent-live-card"));
+  } else if (action === "ask-card-agent") {
+    const style = state.stylesById.get(styleId);
+    if (style) {
+      const sz = state.selectedCardSize.get(styleId) ? state.productById.get(state.selectedCardSize.get(styleId))?.size : style.variants[0]?.size;
+      const prompt = `${style.colour} ${style.brand} ${style.category}${sz ? ` size ${sz}` : ""} under ₹${Math.ceil((style.price + 200) / 100) * 100}`;
+      M().smoothScrollToElement?.($("#ask"), 72);
+      window.setTimeout(() => typePromptAndRun(prompt), 260);
+    }
+  } else if (action === "quick-add-toggle") {
+    const card = control.closest(".product-card");
+    if (card) {
+      const willOpen = !card.classList.contains("is-picker-open");
+      $$(".product-card.is-picker-open").forEach((c) => c.classList.remove("is-picker-open"));
+      if (willOpen) {
+        state.inlineSizeOpenId = styleId;
+        card.classList.add("is-picker-open");
+      } else {
+        state.inlineSizeOpenId = null;
+      }
+    }
+  } else if (action === "card-size-pick") {
     state.selectedCardSize.set(styleId, productId);
     renderShop();
   } else if (action === "close-inline-size") {
@@ -2492,39 +3333,181 @@ function handleDocumentClick(event) {
     state.filters.category = control.dataset.category || "";
     state.filters.colour = "";
     state.visibleCount = PAGE_SIZE;
-    renderShop();
-    $("#shop")?.scrollIntoView({ behavior: prefersReducedMotion() ? "auto" : "smooth" });
+    renderShop({ useFlip: true });
+    M().smoothScrollToElement?.($("#shop"), 72);
   } else if (["quantity-up", "quantity-down", "remove"].includes(action)) {
     handleCartAction(action, productId);
   }
 }
 
-function setupMotion() {
-  if (prefersReducedMotion()) return;
-  document.body.classList.add("motion-ready");
-  if (!("IntersectionObserver" in window)) return;
+/* F3.5 Smooth Evaluation Accordion + first-open count-ups */
+function initBehindDemoAccordion() {
+  const btn = $("#behind-demo-trigger");
+  const panel = $("#behind-demo-panel");
+  if (!btn || !panel) return;
 
-  const targets = $$(".shop-heading, .how-header, .how-step");
-  const obs = new IntersectionObserver(
-    (entries) => {
-      entries.forEach((e) => {
-        if (!e.isIntersecting) return;
-        e.target.classList.add("is-visible");
-        obs.unobserve(e.target);
+  btn.addEventListener("click", () => {
+    const willOpen = btn.getAttribute("aria-expanded") !== "true";
+    btn.setAttribute("aria-expanded", String(willOpen));
+    panel.classList.toggle("is-open", willOpen);
+    panel.setAttribute("aria-hidden", String(!willOpen));
+    panel.inert = !willOpen;
+    $$("a, button", panel).forEach((el) => {
+      if (willOpen) el.removeAttribute("tabindex");
+      else el.setAttribute("tabindex", "-1");
+    });
+
+    if (willOpen && !state.evalAccordionCounted) {
+      state.evalAccordionCounted = true;
+      $$("[data-countup-target]", panel).forEach((el) => {
+        const target = Number(el.dataset.countupTarget);
+        const decimals = Number(el.dataset.countupDecimals || 0);
+        const suffix = el.dataset.countupSuffix || "";
+        M().countUp?.(el, {
+          start: 0,
+          end: target,
+          duration: 900,
+          format: (v) => `${decimals > 0 ? v.toFixed(decimals) : Math.round(v)}${suffix}`,
+        });
       });
-    },
-    { rootMargin: "0px 0px -8% 0px", threshold: 0.08 }
-  );
-  targets.forEach((t, i) => {
+    }
+  });
+}
+
+/* G6.9 Conditional prev/next arrows & edge fades for horizontal scrollers */
+function initHorizontalScrollers() {
+  $$("[data-hscroll]").forEach((wrap) => {
+    const track = $(".hscroll-track", wrap);
+    const prev = $(".hscroll-arrow.is-prev", wrap);
+    const next = $(".hscroll-arrow.is-next", wrap);
+    if (!track || !prev || !next) return;
+
+    const sync = () => {
+      const canScroll = track.scrollWidth - track.clientWidth > 6;
+      prev.hidden = !canScroll || track.scrollLeft <= 6;
+      next.hidden = !canScroll || track.scrollLeft + track.clientWidth >= track.scrollWidth - 6;
+    };
+    prev.addEventListener("click", () => track.scrollBy({ left: -200, behavior: prefersReducedMotion() ? "auto" : "smooth" }));
+    next.addEventListener("click", () => track.scrollBy({ left: 200, behavior: prefersReducedMotion() ? "auto" : "smooth" }));
+    track.addEventListener("scroll", sync, { passive: true });
+    window.addEventListener("resize", sync, { passive: true });
+    wrap._syncHScroll = sync;
+    sync();
+  });
+}
+
+/* G2.4 Rotating placeholder typewriter (stops on focus/text/reduced) */
+function startRotatingPlaceholder() {
+  const input = $("#request-input");
+  if (!input) return;
+  const samples = [
+    "Try: navy pacevo trackpants XXL under ₹2,500",
+    "Try: black shoes size 9",
+    "Try: something navy for the gym",
+    "Try: Sonquil headphones under ₹500",
+  ];
+  let idx = 0;
+  let charIdx = samples[0].length;
+  let erasing = false;
+
+  const tick = () => {
+    if (prefersReducedMotion() || document.hidden || state.agent.inputFocused || input.value.trim().length > 0) {
+      input.placeholder = samples[0];
+      state.agent.placeholderTimer = window.setTimeout(tick, 1200);
+      return;
+    }
+    const target = samples[idx];
+    if (!erasing) {
+      charIdx += 1;
+      input.placeholder = target.slice(0, charIdx);
+      if (charIdx >= target.length) {
+        erasing = true;
+        state.agent.placeholderTimer = window.setTimeout(tick, 1800);
+        return;
+      }
+      state.agent.placeholderTimer = window.setTimeout(tick, 45);
+    } else {
+      charIdx -= 1;
+      input.placeholder = target.slice(0, Math.max(5, charIdx));
+      if (charIdx <= 5) {
+        erasing = false;
+        idx = (idx + 1) % samples.length;
+      }
+      state.agent.placeholderTimer = window.setTimeout(tick, 28);
+    }
+  };
+  state.agent.placeholderTimer = window.setTimeout(tick, 1800);
+}
+
+function setupMotion() {
+  const m = M();
+  m.initReduceMotionToggle?.();
+  m.initThemeToggle?.($("#theme-toggle"));
+  m.playFirstLoadIntro?.();
+  m.setupAmbientCoordinator?.();
+  m.attachPressRipples?.();
+  m.initPositionTooltip?.();
+  m.attachTiltContainer?.($("#product-grid"), ".product-card");
+  m.attachMagnetic?.($("#run-agent"), { radius: 60, maxShift: 6 });
+
+  // G1.2 & G5.5 Headline and section masked word reveals
+  const heroTitle = $("#page-title");
+  if (heroTitle) {
+    m.splitHeadingWords?.(heroTitle);
+    heroTitle.classList.add("words-revealed");
+  }
+  $$("#shop-title, #how-title").forEach((h) => {
+    m.splitHeadingWords?.(h);
+    m.observeOnce?.(h, (el) => el.classList.add("words-revealed"), { threshold: 0.15 });
+  });
+
+  if (!prefersReducedMotion()) {
+    document.body.classList.add("motion-ready");
+  }
+
+  $$(".shop-heading, .how-header, .how-step").forEach((t, i) => {
     t.classList.add("will-reveal");
     t.style.transitionDelay = `${(i % 3) * 55}ms`;
-    obs.observe(t);
+    m.observeOnce?.(t, (el) => el.classList.add("is-visible"), { rootMargin: "0px 0px -8% 0px", threshold: 0.15 });
   });
 }
 
 async function init() {
   setupMotion();
   bindEvents();
+  initBehindDemoAccordion();
+  initHorizontalScrollers();
+  startRotatingPlaceholder();
+  state.voiceController = window.OnlySellVoice?.init({
+    onInterim: (txt) => {
+      const inp = $("#request-input");
+      if (!inp) return;
+      inp.value = txt;
+      updateWordCounts(txt);
+      const local = analyzeTokensLocally(txt);
+      renderTokenHighlights(txt, local.spans);
+      renderSlotChips(local.slots, { unknownBrand: local.unknownBrand, listening: true, corrections: local.corrections });
+    },
+    onTranscript: (txt) => {
+      const inp = $("#request-input");
+      if (!inp) return;
+      inp.value = txt;
+      updateWordCounts(txt);
+      runFullSubmit();
+    },
+    onCommand: (cmd) => {
+      if (cmd === "add_to_bag" && state.agent.lastPayload?.chosen_id) {
+        addToBag(state.agent.lastPayload.chosen_id, $("#run-agent"));
+      } else if (cmd === "clear") {
+        $("#clear-agent-input")?.click();
+      } else if (cmd === "cheaper") {
+        runFullSubmit({ baseFilters: state.agent.filters, overrideText: "make it cheaper" });
+      } else if (cmd === "submit") {
+        runFullSubmit();
+      }
+    },
+  });
+
   renderResultStage("idle");
   state.cart = loadCart();
 
@@ -2544,14 +3527,18 @@ async function init() {
     state.minPrice = Number(data.price_min) || 350;
     state.maxPrice = Number(data.price_max) || 8899;
 
-    $("#style-count").textContent = state.styles.length.toLocaleString("en-IN");
-    $("#listing-count").textContent = state.products.length.toLocaleString("en-IN");
+    // G5.6 Hero stat one-time count-ups
+    M().observeOnce?.($("#store-facts"), () => {
+      M().countUp?.($("#style-count"), { start: 0, end: state.styles.length, duration: 700 });
+      M().countUp?.($("#listing-count"), { start: 0, end: state.products.length, duration: 700 });
+    });
 
     renderCategories();
     populateFacets();
     renderShop();
     renderBag();
     renderNarrowingMeter([state.styles.length]);
+    $$("[data-hscroll]").forEach((w) => w._syncHScroll?.());
   } catch (error) {
     $("#product-grid").setAttribute("aria-busy", "false");
     $("#product-grid").innerHTML = "";

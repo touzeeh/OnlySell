@@ -32,6 +32,11 @@ class DemoHandler(SimpleHTTPRequestHandler):
         # Keep the terminal focused on the one command needed to run the demo.
         return
 
+    def end_headers(self):
+        if "Cache-Control" not in str(self._headers_buffer):
+            self.send_header("Cache-Control", "no-store")
+        super().end_headers()
+
     def _json(self, status: int, payload: dict):
         body = json.dumps(payload, ensure_ascii=False).encode("utf-8")
         self.send_response(status)

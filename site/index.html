@@ -50,8 +50,10 @@
       />
     </noscript>
 
-    <link rel="stylesheet" href="/app.css?v=onlysell-10" />
-    <script src="/app.js?v=onlysell-10" defer></script>
+    <link rel="stylesheet" href="/app.css?v=onlysell-13" />
+    <script src="/motion.js?v=onlysell-13" defer></script>
+    <script src="/voice.js?v=onlysell-13" defer></script>
+    <script src="/app.js?v=onlysell-13" defer></script>
   </head>
   <body>
     <a class="skip-link" href="#ask">Skip to the shopping agent</a>
@@ -84,12 +86,14 @@
           <span class="brand-mark" aria-hidden="true">
             <svg viewBox="0 0 40 40" fill="none">
               <path
+                id="brand-s-path"
                 d="M31 8.5H18.2c-5.5 0-9 2.7-9 6.5 0 3.5 3.2 5.2 8.7 6 5.8.8 8.8 2.6 8.8 6.4 0 4-3.8 6.8-9.8 6.8H9"
                 stroke="currentColor"
                 stroke-width="3.1"
                 stroke-linecap="round"
+                pathLength="100"
               />
-              <circle cx="31" cy="8.5" r="3.3" fill="#a23f31" />
+              <circle id="brand-s-dot" cx="31" cy="8.5" r="3.3" fill="#a23f31" />
             </svg>
           </span>
           <span class="brand-copy"><strong>OnlySell</strong></span>
@@ -116,32 +120,63 @@
             </svg>
           </button>
 
-          <label class="header-search" id="header-search-wrap">
-            <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-              <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.5" />
-              <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-            </svg>
-            <span class="visually-hidden">Search styles, brands</span>
-            <input
-              id="shop-search"
-              type="search"
-              placeholder="Search styles, brands"
-              autocomplete="off"
-              aria-keyshortcuts="/"
-            />
-            <button
-              class="search-clear"
-              id="search-clear"
-              type="button"
-              aria-label="Clear search"
-              hidden
-            >
+          <div
+            class="header-search-wrap"
+            id="header-search-wrap"
+            role="combobox"
+            aria-expanded="false"
+            aria-haspopup="listbox"
+            aria-owns="search-dropdown"
+          >
+            <label class="header-search">
               <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
-                <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                <circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.5" />
+                <path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
               </svg>
-            </button>
-            <kbd aria-hidden="true" title="Press / to focus search">/</kbd>
-          </label>
+              <span class="visually-hidden">Search styles, brands</span>
+              <input
+                id="shop-search"
+                type="text"
+                inputmode="search"
+                placeholder="Search styles, brands"
+                autocomplete="off"
+                aria-autocomplete="list"
+                aria-controls="search-dropdown"
+                aria-keyshortcuts="/"
+              />
+              <button
+                class="search-clear"
+                id="search-clear"
+                type="button"
+                aria-label="Clear search"
+                hidden
+              >
+                <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                  <path d="M18 6 6 18M6 6l12 12" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                </svg>
+              </button>
+              <kbd aria-hidden="true" title="Press / to focus search">/</kbd>
+            </label>
+            <span class="visually-hidden" id="search-live-count" aria-live="polite"></span>
+            <div class="search-dropdown" id="search-dropdown" role="listbox" aria-label="Search suggestions" hidden></div>
+          </div>
+
+          <button
+            class="theme-toggle-btn"
+            id="theme-toggle"
+            type="button"
+            aria-label="Toggle dark theme"
+            aria-pressed="false"
+            data-tooltip="Switch light or dark theme"
+          >
+            <svg class="theme-icon-sun" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <circle cx="12" cy="12" r="4" stroke="currentColor" stroke-width="1.5" />
+              <path d="M12 3v2M12 19v2M4.93 4.93l1.41 1.41M17.66 17.66l1.41 1.41M3 12h2M19 12h2M4.93 19.07l1.41-1.41M17.66 6.34l1.41-1.41" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+            </svg>
+            <svg class="theme-icon-moon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
+              <path d="M21 12.8A8.5 8.5 0 1 1 11.2 3a6.5 6.5 0 0 0 9.8 9.8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+            </svg>
+          </button>
 
           <button
             class="bag-button"
@@ -160,17 +195,40 @@
           </button>
         </div>
       </div>
+      <div class="scroll-progress-bar" id="scroll-progress" aria-hidden="true"></div>
     </header>
 
     <main id="main-content">
       <!-- REDESIGNED HERO + "FIND MY MATCH" SHOPPING-AGENT CONSOLE -->
       <section class="console-backdrop" id="ask" aria-labelledby="page-title">
+        <!-- G2.1 Single Ambient Drifting Silhouette Layer (paused off-screen & low-power/reduced) -->
+        <div class="ambient-silhouettes" data-ambient-pause="true" aria-hidden="true">
+          <svg class="amb-icon amb-1" data-parallax-speed="0.06" viewBox="0 0 64 64" fill="none">
+            <path d="M10 38c0-11 9-20 20-20s20 9 20 20H10Zm40 0h8l-4 6H10l2-6" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+          </svg>
+          <svg class="amb-icon amb-2" data-parallax-speed="0.09" viewBox="0 0 64 64" fill="none">
+            <path d="M8 42h48v6H8v-6Zm4-14 14-8 10 8h14c3 0 6 3 6 6v8H8l4-14Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" />
+          </svg>
+          <svg class="amb-icon amb-3" data-parallax-speed="0.05" viewBox="0 0 64 64" fill="none">
+            <rect x="18" y="16" width="28" height="32" rx="10" stroke="currentColor" stroke-width="1.6" />
+            <path d="M24 16V8h16v8M24 48v8h16v-8M32 25v8l5 3" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+          </svg>
+          <svg class="amb-icon amb-4" data-parallax-speed="0.08" viewBox="0 0 64 64" fill="none">
+            <path d="M18 24a14 14 0 0 1 28 0v26H18V24Zm6-6a8 8 0 0 1 16 0" stroke="currentColor" stroke-width="1.6" />
+            <rect x="23" y="32" width="18" height="12" rx="3" stroke="currentColor" stroke-width="1.6" />
+          </svg>
+        </div>
+
         <div class="console-shell page-width" id="hero">
-          <!-- Compact Hero Header Strip -->
+          <!-- Compact Hero Header Strip + F2.1 3 Mini Category Lookbook Cards -->
           <div class="console-hero-bar">
-            <div class="console-hero-copy">
+            <div class="console-hero-copy hero-stagger-copy">
               <div class="hero-kicker-row">
                 <span class="section-eyebrow">Anticipatory Shopping Agent</span>
+                <span class="agent-heartbeat" id="agent-heartbeat">
+                  <span class="heartbeat-dot" aria-hidden="true"></span>
+                  <span>Catalogue ready</span>
+                </span>
                 <span class="hero-dot" aria-hidden="true">·</span>
                 <span class="hero-facts-inline" id="store-facts" aria-label="Catalogue size">
                   <strong id="style-count" data-target="416">416</strong> styles ·
@@ -184,7 +242,39 @@
               </p>
             </div>
 
-            <div class="console-meta-controls">
+            <div class="hero-right-cluster">
+              <!-- F2.1 Three editorial category cards (Kurtas, Running shoes, Backpacks) -->
+              <div class="hero-category-cards" aria-label="Featured catalogue collections">
+                <button class="hero-cat-card" type="button" data-hero-category="kurtas">
+                  <span class="hero-cat-frame">
+                    <picture>
+                      <source srcset="/images/products/kurtas.avif" type="image/avif" />
+                      <img src="/images/products/kurtas.webp" alt="Kurtas collection" width="44" height="55" />
+                    </picture>
+                  </span>
+                  <span>Kurtas</span>
+                </button>
+                <button class="hero-cat-card" type="button" data-hero-category="running shoes">
+                  <span class="hero-cat-frame">
+                    <picture>
+                      <source srcset="/images/products/running-shoes.avif" type="image/avif" />
+                      <img src="/images/products/running-shoes.webp" alt="Running shoes collection" width="44" height="55" />
+                    </picture>
+                  </span>
+                  <span>Running shoes</span>
+                </button>
+                <button class="hero-cat-card" type="button" data-hero-category="backpacks">
+                  <span class="hero-cat-frame">
+                    <picture>
+                      <source srcset="/images/products/backpacks.avif" type="image/avif" />
+                      <img src="/images/products/backpacks.webp" alt="Backpacks collection" width="44" height="55" />
+                    </picture>
+                  </span>
+                  <span>Backpacks</span>
+                </button>
+              </div>
+
+              <div class="console-meta-controls">
               <!-- 6.2 Try the hard cases dropdown -->
               <div class="hard-cases-wrap">
                 <button
@@ -263,6 +353,7 @@
                 </select>
               </label>
             </div>
+            </div>
           </div>
 
           <!-- 2.1 Single Unified 2-Pane Console Card -->
@@ -277,7 +368,7 @@
                       class="tooltip-trigger"
                       type="button"
                       aria-label="Input guidance"
-                      title="Type naturally — category, colour, size, brand, and budget are detected on every keystroke."
+                      data-tooltip="Type or speak naturally — category, colour, size, brand, and budget are detected on every word."
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
                         <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5" />
@@ -291,12 +382,21 @@
                       <span class="typing-dots" aria-hidden="true"><span></span><span></span><span></span></span>
                       <span>Thinking</span>
                     </span>
+                    <div class="voice-waveform" id="voice-waveform" aria-hidden="true" hidden>
+                      <span class="voice-bar"></span>
+                      <span class="voice-bar"></span>
+                      <span class="voice-bar"></span>
+                      <span class="voice-bar"></span>
+                      <span class="voice-bar"></span>
+                      <span class="voice-bar"></span>
+                      <span class="voice-bar"></span>
+                    </div>
                     <span class="agent-word-live" id="input-word-count">0 words</span>
                   </div>
                 </div>
 
                 <form id="request-form" novalidate>
-                  <!-- 3.2 & 3.4 Token Highlighting + Ghost Completion Input Stack -->
+                  <!-- F1.2 & G3.3 Token Highlighting + Ghost Completion Input Stack -->
                   <div class="textarea-wrap" id="note-field-group">
                     <div class="token-backdrop" id="token-backdrop" aria-hidden="true"></div>
                     <div class="ghost-overlay" id="ghost-overlay" aria-hidden="true"></div>
@@ -305,10 +405,31 @@
                       rows="3"
                       maxlength="400"
                       spellcheck="false"
-                      aria-describedby="input-shortcuts-hint request-error"
+                      aria-describedby="input-shortcuts-hint token-sr-summary request-error"
                       placeholder="Try: navy pacevo trackpants XXL under ₹2,500"
                     ></textarea>
+                    <!-- G4.1-G4.2 Dependency-free Voice Dictation Button -->
+                    <button
+                      class="voice-mic-btn"
+                      id="voice-mic-btn"
+                      type="button"
+                      aria-label="Speak your request"
+                      aria-pressed="false"
+                      data-tooltip="Speak your shopping request or commands like 'add to bag'"
+                    >
+                      <span class="mic-pulse-ring" aria-hidden="true"></span>
+                      <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
+                        <g class="mic-glyph">
+                          <rect x="9" y="3" width="6" height="11" rx="3" stroke="currentColor" stroke-width="1.6" />
+                          <path d="M5.5 11a6.5 6.5 0 0 0 13 0M12 17.5V21M9 21h6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" />
+                        </g>
+                        <rect class="stop-glyph" x="7" y="7" width="10" height="10" rx="2" fill="currentColor" />
+                      </svg>
+                    </button>
                   </div>
+
+                  <p class="voice-status-text" id="voice-status-text" role="status" aria-live="polite" hidden></p>
+                  <span class="visually-hidden" id="token-sr-summary" aria-live="polite"></span>
 
                   <div class="input-shortcuts-row" id="input-shortcuts-hint">
                     <span class="ghost-hint" id="ghost-hint" hidden>
@@ -327,37 +448,45 @@
                     <div class="prediction-chips" id="prediction-chips"></div>
                   </div>
 
-                  <!-- 2.2 Single horizontally scrollable example row + single shuffle button -->
+                  <!-- F1.1 & G6.9 Single horizontally scrollable example row + arrows + shuffle button -->
                   <div class="examples-bar">
-                    <span class="examples-bar-label">Prompts</span>
-                    <div class="example-chips-scroll" role="group" aria-label="Sample shopping prompts">
-                      <button
-                        class="example-chip"
-                        type="button"
-                        data-example="looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it"
-                      >
-                        Navy Pacevo pants XXL
+                    <span class="examples-bar-label">Try</span>
+                    <div class="hscroll-wrap" data-hscroll>
+                      <button class="hscroll-arrow is-prev" type="button" aria-label="Scroll prompts left" hidden>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m15 18-6-6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
                       </button>
-                      <button
-                        class="example-chip"
-                        type="button"
-                        data-example="show me olive Urbanyx slides size 6 under 800"
-                      >
-                        Olive Urbanyx UK 6
-                      </button>
-                      <button
-                        class="example-chip"
-                        type="button"
-                        data-example="maroon Tanaro kurta size XS max 1,500"
-                      >
-                        Maroon Tanaro XS
-                      </button>
-                      <button
-                        class="example-chip"
-                        type="button"
-                        data-example="Sonquil blue headphones under 7,500"
-                      >
-                        Sonquil blue headset
+                      <div class="example-chips-scroll hscroll-track" role="group" aria-label="Sample shopping prompts">
+                        <button
+                          class="example-chip"
+                          type="button"
+                          data-example="looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it"
+                        >
+                          Navy Pacevo XXL
+                        </button>
+                        <button
+                          class="example-chip"
+                          type="button"
+                          data-example="show me olive Urbanyx slides size 6 under 800"
+                        >
+                          Olive Urbanyx 6
+                        </button>
+                        <button
+                          class="example-chip"
+                          type="button"
+                          data-example="maroon Tanaro kurta size XS max 1,500"
+                        >
+                          Maroon Tanaro XS
+                        </button>
+                        <button
+                          class="example-chip"
+                          type="button"
+                          data-example="Sonquil blue headphones under 7,500"
+                        >
+                          Sonquil headset
+                        </button>
+                      </div>
+                      <button class="hscroll-arrow is-next" type="button" aria-label="Scroll prompts right" hidden>
+                        <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
                       </button>
                     </div>
                     <button
@@ -365,7 +494,7 @@
                       id="load-sample"
                       type="button"
                       aria-label="Try another example"
-                      title="Try another example"
+                      data-tooltip="Stream another sample prompt"
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
                         <path d="M16 3h5v5M4 20 21 3M21 16v5h-5M15 15l6 6M4 4l5 5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
@@ -402,19 +531,23 @@
                   </div>
                 </form>
 
-                <!-- 3.2 Subtle inline legend of recognized token colors -->
-                <div class="token-legend" aria-hidden="true">
-                  <span class="leg-item leg-category">Category</span>
-                  <span class="leg-item leg-brand">Brand</span>
-                  <span class="leg-item leg-colour">Colour</span>
-                  <span class="leg-item leg-size">Size</span>
-                  <span class="leg-item leg-budget">Budget</span>
+                <!-- F1.2 Live "How it's taking shape" tokens + accessible colour key -->
+                <div class="token-shape-wrap" id="token-shape-wrap" hidden>
+                  <p class="token-shape-title">How it’s taking shape</p>
+                  <div class="token-shape-list" id="token-shape-list" role="region" aria-label="How your request is taking shape"></div>
+                </div>
+                <div class="token-legend" aria-label="Recognised attribute highlight legend">
+                  <span class="leg-item leg-category" title="Category keywords highlighted in forest green"><span class="leg-dot" aria-hidden="true"></span><span>Category</span></span>
+                  <span class="leg-item leg-brand" title="Catalogue brand names highlighted in rust"><span class="leg-dot" aria-hidden="true"></span><span>Brand</span></span>
+                  <span class="leg-item leg-colour" title="Colour names highlighted in slate blue"><span class="leg-dot" aria-hidden="true"></span><span>Colour</span></span>
+                  <span class="leg-item leg-size" title="Size tokens (XS-XXL / UK) highlighted in plum"><span class="leg-dot" aria-hidden="true"></span><span>Size</span></span>
+                  <span class="leg-item leg-budget" title="Maximum price limits highlighted in amber"><span class="leg-dot" aria-hidden="true"></span><span>Budget</span></span>
                 </div>
               </div>
 
               <!-- RIGHT PANE (58%): Live Agent Understanding, Trace & Result Stage -->
               <div class="console-agent-pane" id="agent-live-card">
-                <!-- 3.3 & 4.2 Details found + Live narrowing funnel -->
+                <!-- F1.3, G3.2 Details found + Live narrowing funnel & dots -->
                 <div class="agent-top-meters">
                   <div class="details-head-group">
                     <h2>Details found: <span id="reading-count">0 of 5</span></h2>
@@ -422,7 +555,7 @@
                       class="tooltip-trigger"
                       type="button"
                       aria-label="Details help"
-                      title="All 5 details are optional. Click any chip to edit or press Backspace to clear it."
+                      data-tooltip="All 5 details are optional. Click any chip to edit or press Backspace to clear it."
                     >
                       <svg aria-hidden="true" viewBox="0 0 24 24" fill="none">
                         <circle cx="12" cy="12" r="9" stroke="currentColor" stroke-width="1.5" />
@@ -431,8 +564,15 @@
                     </button>
                   </div>
 
-                  <!-- 3.3 Live narrowing meter -->
+                  <!-- G3.2 Live narrowing meter + stage dots -->
                   <div class="narrowing-meter" aria-live="polite">
+                    <div class="narrowing-dots" id="narrowing-dots" aria-hidden="true">
+                      <span class="nf-dot is-alive"></span>
+                      <span class="nf-dot is-alive"></span>
+                      <span class="nf-dot is-alive"></span>
+                      <span class="nf-dot is-alive"></span>
+                      <span class="nf-dot is-alive"></span>
+                    </div>
                     <span class="narrowing-trail" id="narrowing-trail">416 styles</span>
                     <div class="narrowing-funnel" aria-hidden="true">
                       <span id="narrowing-bar"></span>
@@ -563,11 +703,15 @@
                   <div class="slot-editor-controls" id="slot-editor-controls"></div>
                 </div>
 
-                <!-- 4.3 Collapsible 5-Step Agent Trace (compact 1-line summary by default) -->
+                <!-- 4.3 Collapsible 5-Step Agent Trace (compact 1-line summary + G3.1 Thinking Orb) -->
                 <details class="agent-trace" id="agent-trace">
                   <summary class="agent-trace-summary">
                     <span class="trace-summary-left">
-                      <span class="trace-dot" aria-hidden="true"></span>
+                      <span class="thinking-orb is-idle" id="thinking-orb" aria-hidden="true">
+                        <span class="orb-ring"></span>
+                        <span class="orb-dots"><span></span><span></span><span></span></span>
+                        <span class="orb-glyph"></span>
+                      </span>
                       <span id="trace-summary-text" role="status" aria-live="polite">Agent ready — awaiting your note</span>
                     </span>
                     <svg class="chevron-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
@@ -583,8 +727,28 @@
                   </ol>
                 </details>
 
-                <!-- 1.1 & 5.1-5.8 Result Stage (All 9 State Machine Views) -->
+                <!-- F1.5 Live Stepped Confidence Indicator above match card -->
+                <div class="live-confidence-bar is-idle" id="live-confidence-bar" aria-live="polite">
+                  <div class="conf-steps-row">
+                    <span class="conf-step is-current" data-cstep="listen">Listening</span>
+                    <span class="conf-step-sep" aria-hidden="true">→</span>
+                    <span class="conf-step" data-cstep="narrow">Narrowing down</span>
+                    <span class="conf-step-sep" aria-hidden="true">→</span>
+                    <span class="conf-step" data-cstep="outcome" id="conf-outcome-label">Awaiting clues</span>
+                  </div>
+                  <div class="conf-meter-track" aria-hidden="true">
+                    <span class="conf-meter-fill" id="conf-meter-fill"></span>
+                  </div>
+                </div>
+
+                <!-- F3.1 & G7.3 Fixed min-height Result Stage (All 9 State Machine Views + 3-beat reveal) -->
                 <div class="result-stage" id="agent-match" aria-live="polite"></div>
+
+                <!-- G4.3 Spoken Summary Gliding Karaoke Strip -->
+                <div class="karaoke-strip" id="karaoke-strip" hidden>
+                  <span class="karaoke-pill" aria-hidden="true"></span>
+                  <div class="karaoke-line"></div>
+                </div>
 
                 <!-- 4.4 Jury/Dev Agent Details Monospace Panel -->
                 <div class="agent-details-panel" id="agent-details-panel" hidden>
@@ -620,11 +784,27 @@
           </div>
         </div>
 
-        <!-- 9.1 Sticky bottom "Find my match" bar on mobile when textarea is focused -->
-        <div class="mobile-focus-bar" id="mobile-focus-bar" hidden>
-          <span id="mobile-focus-slots">0 of 5 details</span>
-          <button class="button button-primary" id="mobile-focus-submit" type="button">Find my match</button>
-        </div>
+        <!-- F0 & F3.4 Single Contextual Mobile Bottom Bar (Catalogue: Matcher/Filters/Bag | Input Focus: Submit) -->
+        <nav class="mobile-context-bar" id="mobile-context-bar" aria-label="Mobile quick actions" hidden>
+          <div class="mobile-bar-catalogue" id="mobile-bar-catalogue">
+            <button type="button" class="mbar-btn" id="mbar-matcher">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><circle cx="11" cy="11" r="7" stroke="currentColor" stroke-width="1.6" /><path d="m20 20-3.5-3.5" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+              <span>Matcher</span>
+            </button>
+            <button type="button" class="mbar-btn" id="mbar-filters">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M4 6h16M7 12h10M10 18h4" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" /></svg>
+              <span>Filters</span>
+            </button>
+            <button type="button" class="mbar-btn" id="mbar-bag">
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="M6 8h12l1 12H5L6 8Z" stroke="currentColor" stroke-width="1.6" stroke-linejoin="round" /></svg>
+              <span>Bag (<strong id="mobile-bar-bag-count">0</strong>)</span>
+            </button>
+          </div>
+          <div class="mobile-bar-focus" id="mobile-bar-focus" hidden>
+            <span id="mobile-focus-slots">0 of 5 details</span>
+            <button class="button button-primary" id="mobile-focus-submit" type="button">Find my match</button>
+          </div>
+        </nav>
       </section>
 
       <!-- Catalogue Section (untouched structure, plus moved category strip from 2.3) -->
@@ -639,13 +819,16 @@
           </p>
         </div>
 
-        <!-- Category pills (2.3 moved out of sticky header) -->
+        <!-- Category pills (G6.9 drag/scroll row + G6.3 sliding indicator) -->
         <div class="category-shelf" aria-label="Filter by category">
           <button class="category-chip is-active" type="button" data-category="" aria-pressed="true">
             All categories
           </button>
-          <div class="category-chip-scroll">
-            <div class="category-chip-list" id="category-chips">
+          <div class="category-chip-scroll hscroll-wrap" data-hscroll>
+            <button class="hscroll-arrow is-prev" type="button" aria-label="Scroll categories left" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m15 18-6-6 6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
+            <div class="category-chip-list hscroll-track" id="category-chips">
               <span class="skeleton-pill" aria-hidden="true"></span>
               <span class="skeleton-pill" aria-hidden="true"></span>
               <span class="skeleton-pill" aria-hidden="true"></span>
@@ -653,6 +836,9 @@
               <span class="skeleton-pill" aria-hidden="true"></span>
               <span class="skeleton-pill" aria-hidden="true"></span>
             </div>
+            <button class="hscroll-arrow is-next" type="button" aria-label="Scroll categories right" hidden>
+              <svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m9 18 6-6-6-6" stroke="currentColor" stroke-width="1.6" stroke-linecap="round" stroke-linejoin="round" /></svg>
+            </button>
           </div>
         </div>
 
@@ -755,7 +941,14 @@
           <div class="skeleton-card" aria-hidden="true"><div class="skeleton-media"></div><div class="skeleton-body"><span class="skeleton-line w-40"></span><span class="skeleton-line w-85"></span><span class="skeleton-line w-60"></span></div></div>
         </div>
 
+        <!-- Empty grid SVG loop paused off-screen (G7.4) -->
         <div class="empty-results" id="empty-results" hidden>
+          <div class="empty-svg-loop" aria-hidden="true">
+            <svg viewBox="0 0 72 72" fill="none">
+              <circle class="sweep-lens" cx="32" cy="32" r="14" stroke="currentColor" stroke-width="2" />
+              <path class="sweep-lens" d="m42 42 12 12" stroke="currentColor" stroke-width="2" stroke-linecap="round" />
+            </svg>
+          </div>
           <h3>No pieces match</h3>
           <p>Try removing a filter or broadening your search.</p>
           <button class="button button-outline button-sweep" id="empty-clear" type="button">Clear filters</button>
@@ -768,7 +961,7 @@
         </div>
       </section>
 
-      <!-- How it works -->
+      <!-- How it works (G5.3 Scroll-driven SVG path + mini-scene steps) -->
       <section class="how-section" id="how-it-works" aria-labelledby="how-title">
         <div class="page-width">
           <div class="how-header">
@@ -777,41 +970,56 @@
             <p class="how-subcopy">You never need every filter ready upfront. Share a rough idea and watch the match take shape.</p>
           </div>
 
-          <ol class="how-timeline">
-            <li class="how-step">
-              <div class="how-step-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H9l-4.5 4v-4.2A2.5 2.5 0 0 1 4 13.5v-7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-                  <path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                </svg>
-              </div>
-              <h3>Say what you know</h3>
-              <p>Type a quick note in your own words — a colour, a budget ceiling, a brand, or just a feeling.</p>
-            </li>
-            <li class="how-step">
-              <div class="how-step-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                  <circle cx="9" cy="7" r="2" fill="currentColor" />
-                  <circle cx="15" cy="12" r="2" fill="currentColor" />
-                  <circle cx="11" cy="17" r="2" fill="currentColor" />
-                </svg>
-              </div>
-              <h3>Watch details click into place</h3>
-              <p>OnlySell reads keystroke by keystroke, picks up each clue as an editable chip, and abstains if an item isn’t carried.</p>
-            </li>
-            <li class="how-step">
-              <div class="how-step-icon" aria-hidden="true">
-                <svg viewBox="0 0 24 24" fill="none">
-                  <path d="M5 8h14l1.2 11.5H3.8L5 8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
-                  <path d="M9 9V6.5a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
-                  <path d="m9.5 14 1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
-                </svg>
-              </div>
-              <h3>Inspect your match &amp; alternatives</h3>
-              <p>Review why the top piece fits, browse close runner-ups, or refine with a short follow-up prompt.</p>
-            </li>
-          </ol>
+          <div class="how-timeline-wrap">
+            <svg class="how-timeline-svg" viewBox="0 0 900 12" preserveAspectRatio="none" aria-hidden="true">
+              <path class="how-svg-bg" d="M24 6H876" stroke="currentColor" stroke-width="1.5" stroke-opacity="0.22" />
+              <path class="how-svg-progress" id="how-svg-progress" d="M24 6H876" stroke="#f2bfb3" stroke-width="2" pathLength="100" />
+            </svg>
+            <ol class="how-timeline">
+              <li class="how-step">
+                <div class="how-step-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M4 6.5A2.5 2.5 0 0 1 6.5 4h11A2.5 2.5 0 0 1 20 6.5v7A2.5 2.5 0 0 1 17.5 16H9l-4.5 4v-4.2A2.5 2.5 0 0 1 4 13.5v-7Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                    <path d="M8 9h8M8 12h5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                  </svg>
+                </div>
+                <div class="how-mini-scene how-scene-caret" aria-hidden="true">
+                  <span>“navy pacevo…”</span><span class="scene-caret"></span>
+                </div>
+                <h3>Say what you know</h3>
+                <p>Type a quick note in your own words — a colour, a budget ceiling, a brand, or just a feeling.</p>
+              </li>
+              <li class="how-step">
+                <div class="how-step-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M4 7h16M4 12h16M4 17h16" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                    <circle cx="9" cy="7" r="2" fill="currentColor" />
+                    <circle cx="15" cy="12" r="2" fill="currentColor" />
+                    <circle cx="11" cy="17" r="2" fill="currentColor" />
+                  </svg>
+                </div>
+                <div class="how-mini-scene how-scene-slots" aria-hidden="true">
+                  <span>✓ Navy</span><span>✓ Pacevo</span>
+                </div>
+                <h3>Watch details click into place</h3>
+                <p>OnlySell reads keystroke by keystroke, picks up each clue as an editable chip, and abstains if an item isn’t carried.</p>
+              </li>
+              <li class="how-step">
+                <div class="how-step-icon" aria-hidden="true">
+                  <svg viewBox="0 0 24 24" fill="none">
+                    <path d="M5 8h14l1.2 11.5H3.8L5 8Z" stroke="currentColor" stroke-width="1.5" stroke-linejoin="round" />
+                    <path d="M9 9V6.5a3 3 0 0 1 6 0V9" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" />
+                    <path d="m9.5 14 1.8 1.8 3.4-3.6" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
+                  </svg>
+                </div>
+                <div class="how-mini-scene how-scene-card" aria-hidden="true">
+                  <span>99% match · SKU P0879</span>
+                </div>
+                <h3>Inspect your match &amp; alternatives</h3>
+                <p>Review why the top piece fits, browse close runner-ups, or refine with a short follow-up prompt.</p>
+              </li>
+            </ol>
+          </div>
         </div>
       </section>
     </main>
@@ -868,47 +1076,75 @@
           </div>
         </div>
 
-        <details class="behind-demo" id="behind-the-demo">
-          <summary>
-            <span>Behind the demo — technical evaluation &amp; AgentX score</span>
+        <!-- F3.5 Collapsed-by-default smooth grid-template-rows accordion + count-ups -->
+        <div class="behind-demo" id="behind-the-demo">
+          <button
+            class="behind-demo-trigger"
+            id="behind-demo-trigger"
+            type="button"
+            aria-expanded="false"
+            aria-controls="behind-demo-panel"
+          >
+            <span>Behind the demo: technical evaluation &amp; AgentX score</span>
             <svg class="chevron-icon" aria-hidden="true" viewBox="0 0 24 24" fill="none">
               <path d="m7 10 5 5 5-5" stroke="currentColor" stroke-width="1.5" stroke-linecap="round" stroke-linejoin="round" />
             </svg>
-          </summary>
-          <div class="behind-demo-body">
-            <p class="behind-demo-explain">
-              <strong>Why 300/300 accuracy pairs with a 42.2 / 100 score:</strong> Final pick correctness (300 of 300 on the public development set) makes up 40% of the benchmark score. The remaining 60% rewards how early in the sentence the agent can safely lock in its recommendation without making wrong early picks or extra searches.
-            </p>
-            <dl class="behind-demo-stats">
-              <div>
-                <dt>300 / 300</dt>
-                <dd>Final pick accuracy (40% weight)</dd>
+          </button>
+          <div class="behind-demo-accordion" id="behind-demo-panel" aria-hidden="true" inert>
+            <div class="behind-demo-accordion-inner">
+              <div class="behind-demo-body">
+                <p class="behind-demo-explain">
+                  <strong>Why 300/300 pairs with 42.2 / 100 (dev set vs hidden evaluation set):</strong> All figures shown below measure the public 300-request development benchmark; final competition grading uses a separate hidden evaluation set. Final pick accuracy counts for 40% of the score, while the remaining 60% rewards early safe recommendations with heavy penalties for wrong early picks.
+                </p>
+                <dl class="behind-demo-stats">
+                  <div>
+                    <dt><span data-countup-target="300" data-countup-suffix=" / 300">300 / 300</span></dt>
+                    <dd>Final pick accuracy — matched the exact right style across all 300 dev requests (40% score weight).</dd>
+                  </div>
+                  <div>
+                    <dt><span data-countup-target="42.2" data-countup-decimals="1" data-countup-suffix=" / 100">42.2 / 100</span></dt>
+                    <dd>AgentX score — combines full accuracy (40 pts) with conservative early-commit speed (+2.2 pts) over a 20.0 baseline.</dd>
+                  </div>
+                  <div>
+                    <dt><span data-countup-target="0" data-countup-decimals="0">0</span></dt>
+                    <dd>Wrong early picks — abstains or asks instead of locking before ambiguous mid-sentence details settle.</dd>
+                  </div>
+                  <div>
+                    <dt><span data-countup-target="1.00" data-countup-decimals="2">1.00</span></dt>
+                    <dd>Searches per request — fulfills each query in a single catalogue lookup without wasted fallback searches.</dd>
+                  </div>
+                </dl>
+                <a class="button button-outline button-sweep behind-demo-link" href="/evaluation" tabindex="-1">
+                  Read full evaluation notes ↗
+                </a>
               </div>
-              <div>
-                <dt>42.2 / 100</dt>
-                <dd>AgentX score (public dev set)</dd>
-              </div>
-              <div>
-                <dt>0</dt>
-                <dd>Wrong early picks</dd>
-              </div>
-              <div>
-                <dt>1.00</dt>
-                <dd>Searches per request</dd>
-              </div>
-            </dl>
-            <a class="button button-outline button-sweep behind-demo-link" href="/evaluation">
-              Read full evaluation notes ↗
-            </a>
+            </div>
           </div>
-        </details>
+        </div>
 
         <div class="footer-bottom">
           <p>© 2026 OnlySell Demo. Built by <a href="https://github.com/touzeeh/OnlySell" target="_blank" rel="noopener noreferrer">touzeeh</a>.</p>
-          <p>Design adapted with unslop principles (CC BY 4.0).</p>
+          <div class="footer-controls">
+            <button
+              type="button"
+              role="switch"
+              aria-checked="false"
+              id="reduce-motion-toggle"
+              class="motion-switch"
+            >
+              <span class="motion-switch-track" aria-hidden="true"><span class="motion-switch-thumb"></span></span>
+              <span>Reduce motion</span>
+            </button>
+            <p>Design adapted with unslop principles (CC BY 4.0).</p>
+          </div>
         </div>
       </div>
     </footer>
+
+    <!-- F3.4 Floating quick-jump to console -->
+    <a class="floating-match-btn" id="floating-match-btn" href="#ask">
+      <span>Find my match ↑</span>
+    </a>
 
     <!-- Back to top -->
     <button class="back-to-top" id="back-to-top" type="button" aria-label="Back to top">
@@ -1026,6 +1262,16 @@
       <div class="info-dialog-body" id="info-dialog-body"></div>
     </dialog>
 
-    <div class="toast" id="toast" role="status" aria-live="polite"></div>
+    <!-- G4.4 Voice command toast + G6.8 Interactive toast with Undo & progress sliver -->
+    <div class="voice-cmd-toast" id="voice-cmd-toast" role="status" aria-live="polite" hidden>
+      <span class="voice-cmd-msg">Heard command</span>
+      <span class="toast-progress" aria-hidden="true"></span>
+    </div>
+
+    <div class="toast" id="toast" role="status" aria-live="polite">
+      <span class="toast-msg" id="toast-msg"></span>
+      <button type="button" class="toast-undo-btn" id="toast-undo-btn" hidden>Undo</button>
+      <span class="toast-progress" aria-hidden="true"></span>
+    </div>
   </body>
 </html>

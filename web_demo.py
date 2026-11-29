@@ -269,6 +269,74 @@ def _detect_unknown_and_fuzzy(text: str, parsed_filters: dict, agent: Agent) -> 
     }
 
 
+def _resolve_corrections_and_negations(
+    text: str,
+    parsed_filters: dict,
+    agent: Agent,
+    stream_transitions: list[dict],
+) -> list[dict]:
+    """Ensure 'actually X, not Y' keeps X authoritative and return clean per-field corrections."""
+    lower = text.casefold()
+    neg_re = re.compile(r"\b(?:not|instead of|rather than|no more)\s+(?:size\s+|in\s+|under\s+|₹\s*)?([a-z0-9,₹]+)\b")
+    color_map = {**agent.colour_by_lower, **COLOR_ALIASES}
+    size_map = dict(agent.size_by_lower)
+    brand_map = dict(agent.brand_by_lower)
+
+    def resolve_token(tok: str) -> tuple[str | None, object]:
+        t = tok.strip(",.?! ").casefold()
+        if t in color_map:
+            return "colour", color_map[t]
+        if t in size_map:
+            return "size", size_map[t]
+        if t in brand_map:
+            return "brand", brand_map[t]
+        num_str = t.lstrip("₹").replace(",", "")
+        if num_str.isdigit() and int(num_str) >= 100:
+            return "max_price", int(num_str)
+        return None, None
+
+    # Find negated field values ("not navy", "instead of M", etc.)
+    negated_ranges: list[tuple[int, int, str, object]] = []
+    for m in neg_re.finditer(lower):
+        field, val = resolve_token(m.group(1))
+        if field and val is not None:
+            negated_ranges.append((m.start(), m.end(), field, val))
+
+    if negated_ranges:
+        word_re = re.compile(r"[a-z0-9,₹]+")
+        for _, _, neg_field, neg_val in negated_ranges:
+            candidates: list[object] = []
+            for wm in word_re.finditer(lower):
+                if any(s <= wm.start() < e for s, e, _, _ in negated_ranges):
+                    continue
+                f, v = resolve_token(wm.group(0))
+                if f == neg_field and v is not None and v != neg_val:
+                    candidates.append(v)
+            if candidates:
+                parsed_filters[neg_field] = candidates[-1]
+            elif parsed_filters.get(neg_field) == neg_val:
+                parsed_filters[neg_field] = None
+
+    # Collapse per-field transitions into clean old -> final pairs
+    first_from: dict[str, object] = {}
+    for tr in stream_transitions:
+        f = tr["field"]
+        if f not in first_from:
+            first_from[f] = tr["from"]
+
+    for _, _, neg_field, neg_val in negated_ranges:
+        if neg_field not in first_from and parsed_filters.get(neg_field) not in (None, "", neg_val):
+            first_from[neg_field] = neg_val
+
+    clean_corrections: list[dict] = []
+    for field in ("category", "colour", "size", "brand", "max_price"):
+        old_v = first_from.get(field)
+        new_v = parsed_filters.get(field)
+        if old_v is not None and new_v is not None and str(old_v).casefold() != str(new_v).casefold():
+            clean_corrections.append({"field": field, "from": old_v, "to": new_v})
+    return clean_corrections
+
+
 def _compute_alternatives(
     query: str,
     filters: dict,
@@ -420,6 +488,8 @@ class DemoSession:
         self._effective_filters: dict | None = None
         self._alternatives: list[dict] = []
         self._diagnostics: dict = {}
+        self._prev_raw_filters: dict = {}
+        self._stream_transitions: list[dict] = []
 
     def _apply_user_adjustments(self, raw_filters: dict) -> dict:
         adjusted = _clean_filters(self.base_filters) if self.base_filters else {}
@@ -451,6 +521,13 @@ class DemoSession:
             raise ValueError("This request is already complete. Start a new one to continue.")
         self.words.append(word)
         output = self.agent.observe(word) or {}
+        curr = dict(self.agent.filters)
+        for field in VALID_OVERRIDE_FIELDS:
+            prev_v = self._prev_raw_filters.get(field)
+            new_v = curr.get(field)
+            if prev_v not in (None, "") and new_v not in (None, "") and str(prev_v).casefold() != str(new_v).casefold():
+                self._stream_transitions.append({"field": field, "from": prev_v, "to": new_v})
+        self._prev_raw_filters = curr
         commit_id = output.get("commit")
         if commit_id and commit_id != self.commit_id and not (self.overrides or self.removed_fields or self.base_filters):
             self.commit_id = commit_id
@@ -463,6 +540,7 @@ class DemoSession:
             self.final_id = self.agent.finish() or self.commit_id
             text = " ".join(self.words)
             parsed = dict(self.agent.filters)
+            corrections = _resolve_corrections_and_negations(text, parsed, self.agent, self._stream_transitions)
             diag = _detect_unknown_and_fuzzy(text, parsed, self.agent)
             effective = self._apply_user_adjustments(parsed)
 
@@ -636,6 +714,7 @@ class DemoSession:
             latency_ms = max(1, round((time.perf_counter() - t0) * 1000))
             self._diagnostics = {
                 "slots": effective,
+                "corrections": corrections,
                 "unknown_brand": unknown_brand,
                 "inferred_category": diag["inferred_category"],
                 "fuzzy_corrections": diag["fuzzy_corrections"],
@@ -690,6 +769,7 @@ class DemoSession:
             payload.update(
                 {
                     "slots": dict(filters),
+                    "corrections": self._diagnostics.get("corrections", []),
                     "chosen_id": product_id,
                     "action": self._diagnostics.get("action", "abstain"),
                     "result_state": self._diagnostics.get("result_state", "no_match"),
