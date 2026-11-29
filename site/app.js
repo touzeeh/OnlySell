@@ -160,7 +160,7 @@ function getVisibleStyles() {
   return styles;
 }
 
-function productCard(style) {
+function productCard(style, index) {
   const variants = getMatchingVariants(style);
   const product = variants[0] || style.variants[0];
   const title = escapeHTML(style.title);
@@ -171,7 +171,7 @@ function productCard(style) {
   const sizeText = variants.length === 1
     ? (variants[0].size ? `Size ${escapeHTML(variants[0].size)}` : "Size not listed")
     : `${variants.length} sizes`;
-  return `<article class="product-card" data-style-id="${escapeHTML(style.id)}">
+  return `<article class="product-card" style="--card-delay:${Math.min(index % PAGE_SIZE, 14) * 22}ms" data-style-id="${escapeHTML(style.id)}">
     <div class="product-art" style="--art-bg:${artBackground(style.colour)}" data-product-id="${productId}">${productIllustration(style.category, style.colour)}</div>
     <div class="product-card-info">
       <div class="product-meta"><span>${brand}</span><span>${category}</span></div>
@@ -253,7 +253,7 @@ function toast(message) {
 
 function loadCart() {
   try {
-    const parsed = JSON.parse(localStorage.getItem("ahead-market-demo-bag") || "[]");
+    const parsed = JSON.parse(localStorage.getItem("onlysell-demo-bag") || localStorage.getItem("ahead-market-demo-bag") || "[]");
     return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.id === "string" && Number.isInteger(item.quantity) && item.quantity > 0) : [];
   } catch (_error) {
     return [];
@@ -261,7 +261,7 @@ function loadCart() {
 }
 
 function saveCart() {
-  try { localStorage.setItem("ahead-market-demo-bag", JSON.stringify(state.cart)); } catch (_error) { /* The bag still works for this page session. */ }
+  try { localStorage.setItem("onlysell-demo-bag", JSON.stringify(state.cart)); } catch (_error) { /* The bag still works for this page session. */ }
 }
 
 function addToBag(productId) {
@@ -342,7 +342,9 @@ function renderAgentFilters(filters = {}) {
     const value = filters[field];
     const filled = value !== undefined && value !== null && value !== "";
     if (filled) count += 1;
-    detail.textContent = displayFilter(field, value);
+    const nextValue = displayFilter(field, value);
+    detail.classList.toggle("is-new", filled && detail.textContent !== nextValue);
+    detail.textContent = nextValue;
     detail.classList.toggle("is-empty", !filled);
   });
   $("#reading-count").textContent = `${count} of 5`;
@@ -371,12 +373,16 @@ function renderAgentMatch(data) {
   const container = $("#agent-match");
   $("#ask").classList.toggle("has-recommendation", Boolean(product));
   if (!product) {
-    container.innerHTML = `<div class="match-empty"><span class="match-rule" aria-hidden="true"></span><div><p class="match-title">${data.finished ? "No catalogue match" : "A match, when the details fit"}</p><p>${data.finished ? "No product matched all the details in this request." : "The agent will show its product and explain the fit here."}</p></div></div>`;
+    container.dataset.recommendedId = "";
+    container.classList.remove("match-arrived");
+    container.innerHTML = `<div class="match-empty"><span class="match-rule" aria-hidden="true"></span><div><p class="match-title">${data.finished ? "No catalogue match" : "Your match will appear here"}</p><p>${data.finished ? "No product matched all the details in this request." : "We’ll show what fits and why."}</p></div></div>`;
     return;
   }
   const status = data.finished ? "Final catalogue pick" : `Early pick · word ${data.events?.find((event) => event.product_id === data.commit_id)?.word ?? data.word_count}`;
   const productId = escapeHTML(product.product_id);
   const productData = state.productById.get(product.product_id) || product;
+  const isNewMatch = container.dataset.recommendedId !== product.product_id;
+  container.classList.toggle("match-arrived", isNewMatch);
   container.innerHTML = `<article class="agent-product" style="--art-bg:${artBackground(product.colour)}"><div class="agent-product-art">${productIllustration(product.category, product.colour)}</div><div class="agent-product-body"><div class="agent-product-top"><span>${escapeHTML(status)}</span><span>${productId}</span></div><h3>${escapeHTML(product.title)}</h3><p class="agent-product-copy">${escapeHTML(explainMatch(product, data.filters || {}))}</p><div class="agent-product-bottom"><strong>${money(product.price)}</strong><span>${product.size ? `Size ${escapeHTML(product.size)}` : escapeHTML(product.category)}</span></div><button class="agent-add" type="button" data-action="agent-add" data-product-id="${productId}">Add this match to my bag</button></div></article>`;
   container.dataset.recommendedId = productData.product_id;
 }
@@ -546,6 +552,7 @@ function bindEvents() {
 }
 
 async function init() {
+  setupMotion();
   bindEvents();
   state.cart = loadCart();
   try {
@@ -572,6 +579,25 @@ async function init() {
     $("#category-list").innerHTML = "";
     $("#category-chips").innerHTML = "";
   }
+}
+
+function setupMotion() {
+  if (window.matchMedia("(prefers-reduced-motion: reduce)").matches) return;
+  document.body.classList.add("motion-ready");
+  if (!("IntersectionObserver" in window)) return;
+  const targets = $$(".shop-heading, .category-shelf, .shop-controls, .results-line, .how-layout, .benchmark-copy, .benchmark-stats");
+  const observer = new IntersectionObserver((entries) => {
+    entries.forEach((entry) => {
+      if (!entry.isIntersecting) return;
+      entry.target.classList.add("is-visible");
+      observer.unobserve(entry.target);
+    });
+  }, { rootMargin: "0px 0px -8% 0px", threshold: 0.08 });
+  targets.forEach((target, index) => {
+    target.classList.add("will-reveal");
+    target.style.transitionDelay = `${(index % 3) * 55}ms`;
+    observer.observe(target);
+  });
 }
 
 init();

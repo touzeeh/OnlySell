@@ -1,11 +1,12 @@
-# Ahead Market design system
+# OnlySell design system
 
 ## Direction
 
-Ahead Market is a demo shop for the AgentX anticipatory commerce agent. The screen should feel like a considered Indian apparel and accessories shop: calm enough to browse, with one clear focal moment where an unfinished request becomes a catalogue product.
+OnlySell is a demo shop for the AgentX anticipatory commerce agent. The screen should feel like a considered Indian apparel and accessories shop: calm enough to browse, with one clear focal moment where an unfinished request becomes a catalogue product.
 
 | Decision | Direction |
 | --- | --- |
+| Brand | OnlySell wordmark, paired with a fluid S stroke and coral end dot |
 | Character | Precise, warm, quietly capable |
 | World | Cotton paper, deep green ink, vermilion annotations |
 | Rich moment | The live request and its exact catalogue match |
@@ -23,7 +24,7 @@ Ahead Market is a demo shop for the AgentX anticipatory commerce agent. The scre
 | `--muted` | `#65736d` | Supporting text |
 | `--soft` | `#8a948e` | Low emphasis text |
 | `--line` | `#d8ddd6` | Borders and dividers |
-| `--forest` | `#18382f` | Agent panel, primary navigation actions |
+| `--forest` | `#18382f` | Primary actions and agent panel details |
 | `--accent` | `#a23f31` | Agent action and request signal |
 | `--radius-sm` | `8px` | Controls |
 | `--radius-md` | `12px` | Product cards |
@@ -35,7 +36,7 @@ The page uses the catalogue's actual colours for low-saturation product art. Ill
 
 ## Interaction rules
 
-- The request panel uses the same `/api/start`, `/api/observe`, and `/api/finish` routes as the benchmark demo.
+- The request panel submits to `/api/anticipate`, which runs the benchmark agent word by word and returns its intermediate snapshots.
 - Product browsing is grouped into styles; each size option maps back to an exact source listing and ID.
 - Search and filters are local to the loaded catalogue. No browsing request is sent to a third party.
 - The demo bag stores only product IDs and quantities in browser local storage.

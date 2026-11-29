@@ -1,4 +1,4 @@
-# Ahead Market product intent
+# OnlySell product intent
 
 ## Audience
 
@@ -6,7 +6,7 @@ An evaluator, teammate or shopper who wants to see what an anticipatory shopping
 
 ## Main journey
 
-Browse the supplied catalogue or type an unfinished request. Ahead sends the request word by word to the local AgentX agent, shows the details it identifies, and presents its exact product choice. A visitor can inspect a style, select a catalogue size, and add it to a local demo bag.
+Browse the supplied catalogue or type an unfinished request. OnlySell sends the request word by word to the local AgentX agent, shows the details it identifies, and presents its exact product choice. A visitor can inspect a style, select a catalogue size, and add it to a local demo bag.
 
 ## Product truth
 
