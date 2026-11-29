@@ -1,524 +1,572 @@
 "use strict";
 
 const SAMPLE_REQUEST = "looking for Pacevo trackpants XXL up to 2,500, and in navy blue if you have it";
-const FILTER_FIELDS = [
-  ["category", "Category"],
-  ["colour", "Colour"],
-  ["size", "Size"],
-  ["brand", "Brand"],
-  ["max_price", "Budget"],
-];
-
-const colorSwatches = {
+const PAGE_SIZE = 20;
+const COLOR_SWATCHES = {
   beige: "#c9b89e", black: "#303236", blue: "#416f9f", brown: "#75513e",
   gold: "#c5a13d", green: "#477b5f", grey: "#87908f", maroon: "#743f52",
   navy: "#273c5e", olive: "#68734a", pink: "#d58ca0", red: "#bf493c",
   silver: "#a9afb5", tan: "#b48a61", white: "#f7f5ef", yellow: "#d7b83e",
 };
-
-const artPalettes = {
-  beige: ["#ece3d5", "#907c61"], black: ["#dedde0", "#3a3b40"],
-  blue: ["#dbe6ec", "#4c78a0"], brown: ["#e9e0d4", "#815d46"],
-  gold: ["#f0e7cc", "#aa8736"], green: ["#dce9dd", "#4b7756"],
-  grey: ["#e5e6e4", "#737d7f"], maroon: ["#eadfe3", "#754657"],
-  navy: ["#dde3eb", "#293e62"], olive: ["#e5e7d8", "#687249"],
-  pink: ["#f0e1e4", "#c9798d"], red: ["#f0dfda", "#b84538"],
-  silver: ["#e4e7e8", "#919ba2"], tan: ["#eee3d5", "#a77c54"],
-  white: ["#eeece6", "#c1c2bd"], yellow: ["#f1ebd2", "#b99d2b"],
+const ART_BACKGROUNDS = {
+  beige: "#ece3d5", black: "#dedde0", blue: "#dbe6ec", brown: "#e9e0d4",
+  gold: "#f0e7cc", green: "#dce9dd", grey: "#e5e6e4", maroon: "#eadfe3",
+  navy: "#dde3eb", olive: "#e5e7d8", pink: "#f0e1e4", red: "#f0dfda",
+  silver: "#e4e7e8", tan: "#eee3d5", white: "#eeece6", yellow: "#f1ebd2",
 };
-
+const FILTER_LABELS = [
+  ["category", "Category"], ["colour", "Colour"], ["size", "Size"],
+  ["brand", "Brand"], ["max_price", "Budget"],
+];
 const state = {
-  sessionId: null,
-  tokens: [],
-  index: 0,
-  filters: {},
-  previousFilters: {},
-  earlyProductId: null,
-  earlyCommitWord: null,
-  isStreaming: false,
-  isStarting: false,
-  paused: false,
-  finished: false,
-  generation: 0,
+  products: [], styles: [], stylesById: new Map(), productById: new Map(),
+  categories: [], brands: [], colours: [], sizes: [], minPrice: 0, maxPrice: 0,
+  filters: { category: "", brand: "", colour: "", size: "", query: "", maxPrice: 0, sort: "catalogue" },
+  visibleCount: PAGE_SIZE, activeStyleId: null, cart: [], toastTimer: null,
+  agent: { running: false, sessionId: null, tokens: [], index: 0, filters: {}, earlyId: null, earlyWord: null, finished: false },
 };
 
-const requestInput = document.querySelector("#request-input");
-const sampleButton = document.querySelector("#sample-button");
-const runButton = document.querySelector("#run-button");
-const runButtonLabel = document.querySelector("#run-button-label");
-const resetButton = document.querySelector("#reset-button");
-const speedSelect = document.querySelector("#speed-select");
-const streamTape = document.querySelector("#stream-tape");
-const streamLabel = document.querySelector("#stream-label");
-const streamLive = document.querySelector(".stream-live");
-const streamCounter = document.querySelector("#stream-counter");
-const wordCounter = document.querySelector("#word-counter");
-const streamProgress = document.querySelector("#stream-progress");
-const liveMessage = document.querySelector("#live-message");
-const confidenceValue = document.querySelector("#confidence-value");
-const confidenceTrack = document.querySelector("#confidence-track");
-const confidenceProgress = document.querySelector("#confidence-progress");
-const filterSummary = document.querySelector("#filter-summary");
-const productCard = document.querySelector("#product-card");
-const productState = document.querySelector("#product-state");
-const matchBadge = document.querySelector("#match-badge");
-const productFootnote = document.querySelector("#product-footnote");
+const $ = (selector, root = document) => root.querySelector(selector);
+const $$ = (selector, root = document) => [...root.querySelectorAll(selector)];
+const money = (value) => new Intl.NumberFormat("en-IN", {
+  style: "currency", currency: "INR", maximumFractionDigits: 0,
+}).format(Number(value) || 0);
+const comparable = (value) => String(value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
+const escapeHTML = (value) => String(value ?? "").replace(/[&<>"']/g, (character) => ({
+  "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
+})[character]);
+const artBackground = (colour) => ART_BACKGROUNDS[String(colour || "").toLowerCase()] || "#e7e8e1";
+const artTone = (colour) => COLOR_SWATCHES[String(colour || "").toLowerCase()] || "#64746b";
 
-function tokenize(text) {
-  return text.trim().split(/\s+/).filter(Boolean);
-}
-
-function setMessage(message, isError = false) {
-  liveMessage.textContent = message;
-  liveMessage.classList.toggle("is-error", isError);
-}
-
-async function postJSON(path, payload = {}) {
-  let response;
-  try {
-    response = await fetch(path, {
-      method: "POST",
-      headers: { "Content-Type": "application/json" },
-      body: JSON.stringify(payload),
-    });
-  } catch (_error) {
-    throw new Error("The local server is not responding. Start it with `python app.py`, then reload this page.");
-  }
-  const result = await response.json().catch(() => ({}));
-  if (!response.ok) throw new Error(result.error || "The agent could not finish that step. Try the request again.");
-  return result;
-}
-
-function updateCounters() {
-  const total = state.tokens.length || tokenize(requestInput.value).length;
-  wordCounter.textContent = `${state.index} of ${total} words heard`;
-  streamCounter.textContent = `${String(state.index).padStart(2, "0")} / ${String(total).padStart(2, "0")}`;
-  streamProgress.style.transform = `scaleX(${total ? Math.min(1, state.index / total) : 0})`;
-}
-
-function renderTape() {
-  streamTape.replaceChildren();
-  if (!state.index) {
-    const placeholder = document.createElement("span");
-    placeholder.className = "stream-placeholder";
-    placeholder.textContent = "Your request will appear here as the agent hears it.";
-    streamTape.append(placeholder);
-    updateCounters();
-    return;
-  }
-  const fragment = document.createDocumentFragment();
-  state.tokens.slice(0, state.index).forEach((word, index) => {
-    if (index > 0) fragment.append(document.createTextNode(" "));
-    const token = document.createElement("span");
-    token.className = "word-token";
-    if (index === state.index - 1 && !state.finished) token.classList.add("is-current");
-    token.textContent = word;
-    fragment.append(token);
-  });
-  streamTape.append(fragment);
-  updateCounters();
-}
-
-function displayFilterValue(field, value) {
-  if (value === null || value === undefined || value === "") return "Not heard yet";
-  if (field === "max_price") return `Up to ${formatCurrency(value)}`;
-  if (field === "category") return String(value).replace(/\b\w/g, (letter) => letter.toUpperCase());
-  return String(value);
-}
-
-function renderFilters(filters = {}) {
-  let count = 0;
-  FILTER_FIELDS.forEach(([field]) => {
-    const row = document.querySelector(`.filter-row[data-field="${field}"]`);
-    const detail = row.querySelector("dd");
-    const value = filters[field];
-    const filled = value !== null && value !== undefined && value !== "";
-    if (filled) count += 1;
-    detail.replaceChildren();
-    if (field === "colour" && filled && colorSwatches[String(value).toLowerCase()]) {
-      const swatch = document.createElement("span");
-      swatch.className = "colour-swatch";
-      swatch.setAttribute("aria-hidden", "true");
-      swatch.style.backgroundColor = colorSwatches[String(value).toLowerCase()];
-      detail.append(swatch);
-    }
-    const text = document.createElement("span");
-    text.textContent = displayFilterValue(field, value);
-    if (!filled) text.className = "filter-empty";
-    detail.append(text);
-    row.classList.toggle("is-filled", filled);
-
-    if (state.previousFilters[field] !== value && filled) {
-      row.classList.add("is-updated");
-      window.setTimeout(() => row.classList.remove("is-updated"), 700);
-    }
-  });
-  state.previousFilters = { ...filters };
-  const total = FILTER_FIELDS.length;
-  confidenceValue.textContent = `${count} / ${total}`;
-  confidenceTrack.setAttribute("aria-valuenow", String(count));
-  confidenceTrack.setAttribute("aria-valuetext", `${count} of ${total} shopping details identified`);
-  confidenceProgress.style.transform = `scaleX(${count / total})`;
-  filterSummary.textContent = count === 5
-    ? "All five details identified"
-    : count > 0
-      ? `${count} of 5 details identified`
-      : "Waiting for the first detail";
-}
-
-function formatCurrency(amount) {
-  return new Intl.NumberFormat("en-IN", {
-    style: "currency", currency: "INR", maximumFractionDigits: 0,
-  }).format(Number(amount) || 0);
-}
-
-function escapeHTML(value) {
-  return String(value ?? "").replace(/[&<>"']/g, (character) => ({
-    "&": "&amp;", "<": "&lt;", ">": "&gt;", '"': "&quot;", "'": "&#39;",
-  })[character]);
-}
-
-function categoryShape(category) {
+function productShape(category) {
   const value = String(category || "").toLowerCase();
-  if (["running shoes", "sneakers", "sandals"].includes(value)) return "shoe";
-  if (["backpacks"].includes(value)) return "bag";
-  if (["track pants", "jeans"].includes(value)) return "pants";
-  if (["watches"].includes(value)) return "watch";
-  if (["headphones"].includes(value)) return "headphones";
-  if (["wallets"].includes(value)) return "wallet";
-  if (["caps"].includes(value)) return "cap";
-  if (["jackets", "hoodies"].includes(value)) return "jacket";
+  if (value.includes("shoe") || value === "sneakers" || value === "sandals") return "shoe";
+  if (value.includes("pants") || value === "jeans") return "pants";
+  if (value === "dresses" || value === "kurtas") return "dress";
+  if (value === "backpacks") return "bag";
+  if (value === "watches") return "watch";
+  if (value === "headphones") return "headphones";
+  if (value === "wallets") return "wallet";
+  if (value === "caps") return "cap";
+  if (value === "jackets" || value === "hoodies") return "jacket";
   return "shirt";
 }
 
-function productIllustration(category, color) {
-  const shape = categoryShape(category);
+function productIllustration(category, colour) {
+  const shape = productShape(category);
   const paths = {
     shoe: `<path d="M17 66c13 1 23-5 28-17l7-18c2-5 8-7 12-3l10 13c4 6 10 10 18 12l13 7c5 2 7 6 7 11v7H18c-7 0-10-3-10-7 0-3 3-5 9-5Z" fill="{tone}" stroke="{edge}" stroke-width="3" stroke-linejoin="round"/><path d="M47 46c9 5 18 7 29 7M59 39l8 7M53 46l8 7M20 66h83" stroke="#fff" stroke-opacity=".82" stroke-width="3" stroke-linecap="round"/>`,
     pants: `<path d="M37 13h54l7 76H70l-7-35-8 35H31l6-76Z" fill="{tone}" stroke="{edge}" stroke-width="3" stroke-linejoin="round"/><path d="M37 27h54M63 29v25m-20-15v9m40-9v9" stroke="#fff" stroke-opacity=".82" stroke-width="3" stroke-linecap="round"/>`,
     shirt: `<path d="m39 20 13-8h24l13 8 20 15-12 17-12-8v45H43V44l-12 8-12-17 20-15Z" fill="{tone}" stroke="{edge}" stroke-width="3" stroke-linejoin="round"/><path d="M52 14c1 9 5 14 12 14s11-5 12-14M43 44v45m40-45v45" stroke="#fff" stroke-opacity=".74" stroke-width="3" stroke-linecap="round"/>`,
     jacket: `<path d="m39 20 13-8h24l13 8 17 15-12 18-11-8v44H42V45l-11 8-12-18 20-15Z" fill="{tone}" stroke="{edge}" stroke-width="3" stroke-linejoin="round"/><path d="m52 14 12 15 12-15M64 29v60m-20-28 9 5m31-5-9 5" stroke="#fff" stroke-opacity=".78" stroke-width="3" stroke-linecap="round"/>`,
+    dress: `<path d="m49 13 15 13 15-13 15 8-8 24 15 43H31l15-43-12-24 15-8Z" fill="{tone}" stroke="{edge}" stroke-width="3" stroke-linejoin="round"/><path d="M49 14c1 8 6 13 15 13s14-5 15-13M64 28v23M45 48h38" stroke="#fff" stroke-opacity=".82" stroke-width="3" stroke-linecap="round"/>`,
     bag: `<path d="M31 31h66l7 56c1 5-3 9-8 9H32c-5 0-9-4-8-9l7-56Z" fill="{tone}" stroke="{edge}" stroke-width="3" stroke-linejoin="round"/><path d="M44 33v-8c0-13 8-21 20-21s20 8 20 21v8M40 54h48v23H40z" fill="none" stroke="#fff" stroke-opacity=".82" stroke-width="3" stroke-linejoin="round" stroke-linecap="round"/>`,
     watch: `<rect x="48" y="5" width="32" height="26" rx="10" fill="{tone}" stroke="{edge}" stroke-width="3"/><rect x="48" y="73" width="32" height="25" rx="10" fill="{tone}" stroke="{edge}" stroke-width="3"/><circle cx="64" cy="52" r="27" fill="{tone}" stroke="{edge}" stroke-width="4"/><circle cx="64" cy="52" r="18" fill="none" stroke="#fff" stroke-opacity=".8" stroke-width="2"/><path d="M64 39v14l9 6" stroke="#fff" stroke-width="3" stroke-linecap="round"/>`,
     headphones: `<path d="M24 62V48c0-23 17-40 40-40s40 17 40 40v14" fill="none" stroke="{tone}" stroke-width="12" stroke-linecap="round"/><rect x="16" y="50" width="21" height="37" rx="9" fill="{tone}" stroke="{edge}" stroke-width="3"/><rect x="91" y="50" width="21" height="37" rx="9" fill="{tone}" stroke="{edge}" stroke-width="3"/><path d="M21 61v15m85-15v15" stroke="#fff" stroke-opacity=".8" stroke-width="3" stroke-linecap="round"/>`,
     wallet: `<rect x="20" y="27" width="88" height="60" rx="11" fill="{tone}" stroke="{edge}" stroke-width="3"/><path d="M24 38h84v16H82c-8 0-12 4-12 11s4 11 12 11h26M49 27v60" fill="none" stroke="#fff" stroke-opacity=".82" stroke-width="3" stroke-linejoin="round"/><circle cx="84" cy="65" r="3" fill="#fff"/>`,
     cap: `<path d="M21 63c3-27 21-44 44-44 20 0 35 14 40 36l-31 8H21Z" fill="{tone}" stroke="{edge}" stroke-width="3" stroke-linejoin="round"/><path d="M21 63c24 1 49-2 84-8 7-1 12 2 12 7s-7 9-16 10l-51 5c-16 1-26-3-29-14Z" fill="{tone}" stroke="{edge}" stroke-width="3" stroke-linejoin="round"/><path d="M65 20v38" stroke="#fff" stroke-opacity=".7" stroke-width="3"/>`,
   };
-  const tone = (artPalettes[String(color || "").toLowerCase()] || ["#e8e5dc", "#54616a"])[1];
-  const edge = "#28343b";
-  return `<svg viewBox="0 0 128 104" fill="none" aria-hidden="true">${paths[shape].replaceAll("{tone}", tone).replaceAll("{edge}", edge)}</svg>`;
+  const drawing = paths[shape] || paths.shirt;
+  return `<svg viewBox="0 0 128 104" fill="none" aria-hidden="true" focusable="false">${drawing.replaceAll("{tone}", artTone(colour)).replaceAll("{edge}", "#283b35")}</svg>`;
 }
 
-function comparable(value) {
-  return String(value ?? "").trim().toLowerCase().replace(/[\s_-]+/g, " ");
-}
-
-function explanation(product, filters, finalMatch, revised) {
-  const fields = [
-    ["category", "category"],
-    ["colour", "colour"],
-    ["size", "size"],
-    ["brand", "brand"],
-    ["max_price", "budget"],
-  ];
-  const stated = fields.filter(([field]) => filters[field] !== null && filters[field] !== undefined && filters[field] !== "");
-  if (!stated.length) return "A catalogue option while the request is still arriving.";
-
-  const matched = [];
-  const unmet = [];
-  stated.forEach(([field, label]) => {
-    let fits;
-    if (field === "max_price") {
-      fits = Number(product.price) <= Number(filters.max_price);
-      label = `within ${formatCurrency(filters.max_price)}`;
-    } else {
-      fits = comparable(product[field]) === comparable(filters[field]);
-      if (field === "size") label = `size ${filters[field]}`;
-      else label = String(filters[field]);
+function groupStyles(products) {
+  const groups = new Map();
+  products.forEach((product) => {
+    const key = JSON.stringify([product.title, product.brand, product.category, product.colour, product.price, product.description]);
+    let group = groups.get(key);
+    if (!group) {
+      group = { id: product.product_id, title: product.title, brand: product.brand, category: product.category,
+        colour: product.colour, price: Number(product.price), description: product.description, variants: [] };
+      groups.set(key, group);
     }
-    (fits ? matched : unmet).push(label);
+    group.variants.push(product);
   });
-
-  const summary = matched.length === stated.length
-    ? `Matches all ${stated.length} stated details: ${matched.join(" · ")}.`
-    : `Matches ${matched.length} of ${stated.length} stated details${matched.length ? `: ${matched.join(" · ")}` : ""}.${unmet.length ? ` Not met: ${unmet.join(" · ")}.` : ""}`;
-  if (revised) return `The final pick changed after a later detail. ${summary}`;
-  if (finalMatch) return summary;
-  return `${summary} The request is still arriving.`;
+  const categoryQueues = new Map();
+  [...groups.values()].forEach((style) => {
+    if (!categoryQueues.has(style.category)) categoryQueues.set(style.category, []);
+    categoryQueues.get(style.category).push(style);
+  });
+  const queues = [...categoryQueues.values()];
+  const styles = [];
+  while (queues.some((queue) => queue.length)) {
+    queues.forEach((queue) => { if (queue.length) styles.push(queue.shift()); });
+  }
+  styles.forEach((style) => style.variants.sort((a, b) => compareSizes(a.size, b.size) || a.product_id.localeCompare(b.product_id)));
+  return styles;
 }
 
-function renderProduct(data, filters) {
-  const product = data.product;
-  if (!product) {
-    productCard.innerHTML = `<div class="product-empty"><span class="empty-index" aria-hidden="true">—</span><p>A product appears when the details identify a clear catalogue match.</p></div>`;
-    matchBadge.textContent = "No match yet";
-    matchBadge.className = "match-badge";
-    productState.textContent = "Waiting for enough detail";
-    productFootnote.textContent = "The supplied catalogue has no photos; the illustration reflects the item category.";
-    return;
-  }
-
-  const isEarly = Boolean(data.commit_id);
-  const isFinal = Boolean(data.finished);
-  const revised = isFinal && state.earlyProductId && state.earlyProductId !== data.product_id;
-  const badgeText = revised ? "Updated at finish" : isFinal && isEarly ? "Confirmed match" : isFinal ? "Final match" : "Early match";
-  const badgeClass = revised || (isFinal && !isEarly) ? "match-badge is-final" : "match-badge is-early";
-  matchBadge.textContent = badgeText;
-  matchBadge.className = badgeClass;
-  productState.textContent = revised
-    ? "A later preference changed the match"
-    : isFinal
-      ? "This is the final catalogue pick"
-        : `Committed at word ${state.earlyCommitWord ?? data.word_count}`;
-
-  const palette = artPalettes[String(product.colour || "").toLowerCase()] || ["#e8e5dc", "#54616a"];
-  const safeTitle = escapeHTML(product.title);
-  const safeBrand = escapeHTML(product.brand);
-  const safeId = escapeHTML(product.product_id);
-  const safeDescription = escapeHTML(product.description);
-  const safeCategory = escapeHTML(product.category);
-  const why = escapeHTML(explanation(product, filters || {}, isFinal, revised));
-  const sizeText = product.size ? `Size ${escapeHTML(product.size)}` : safeCategory;
-  const previousId = productCard.querySelector(".product-result")?.dataset.productId;
-  productCard.innerHTML = `
-    <article class="product-result" data-product-id="${safeId}" style="--art-background:${palette[0]}">
-      <div class="product-art">${productIllustration(product.category, product.colour)}</div>
-      <div class="product-info">
-        <div class="product-brandline"><span>${safeBrand}</span><span class="product-id">${safeId}</span></div>
-        <h4>${safeTitle}</h4>
-        <p class="product-description">${safeDescription}</p>
-        <div class="product-bottomline"><strong class="product-price">${formatCurrency(product.price)}</strong><span class="product-size">${sizeText}</span></div>
-      </div>
-    </article>
-    <p class="fit-explanation"><strong>Why this fits</strong> · ${why}</p>`;
-  const card = productCard.querySelector(".product-result");
-  if (previousId === product.product_id) card.classList.add("is-visible");
-  else requestAnimationFrame(() => card.classList.add("is-visible"));
-  productFootnote.textContent = isFinal
-    ? `Final product ID ${product.product_id} · ${data.search_count} counted catalogue search${data.search_count === 1 ? "" : "es"}.`
-    : `Early product ID ${product.product_id} · request still in progress.`;
+function compareSizes(a, b) {
+  const ranks = { "": 0, "xxs": 1, "xs": 2, "s": 3, "m": 4, "l": 5, "xl": 6, "xxl": 7, "xxxl": 8 };
+  const x = String(a ?? "").toLowerCase();
+  const y = String(b ?? "").toLowerCase();
+  if (ranks[x] !== undefined || ranks[y] !== undefined) return (ranks[x] ?? 20) - (ranks[y] ?? 20) || x.localeCompare(y, undefined, { numeric: true });
+  return x.localeCompare(y, undefined, { numeric: true });
 }
 
-function renderSnapshot(data) {
-  if (data.filters) {
-    state.filters = data.filters;
-    renderFilters(data.filters, data.confidence);
-  }
-  if (data.commit_id && !state.earlyProductId) {
-    state.earlyProductId = data.commit_id;
-    const commitEvent = (data.events || []).find((event) => event.product_id === data.commit_id);
-    state.earlyCommitWord = commitEvent?.word ?? data.word_count;
-  }
-  if (data.finished) state.finished = true;
-  renderProduct(data, state.filters);
+function populateSelect(select, values, label) {
+  const current = select.value;
+  select.replaceChildren(new Option(`All ${label}`, ""));
+  values.forEach((value) => select.add(new Option(value, value)));
+  if (values.includes(current)) select.value = current;
 }
 
-function updateRunButton() {
-  const icon = runButton.querySelector(".button-icon");
-  if (state.isStarting) {
-    runButtonLabel.textContent = "Starting";
-    runButton.disabled = true;
-    return;
+function renderCategories() {
+  const categoryCounts = new Map();
+  state.styles.forEach((style) => categoryCounts.set(style.category, (categoryCounts.get(style.category) || 0) + 1));
+  const categories = [...categoryCounts.entries()].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]));
+  const links = categories.map(([name]) => `<a href="#shop" data-category="${escapeHTML(name)}">${escapeHTML(name)}</a>`).join("");
+  const chips = categories.map(([name, count]) => `<button type="button" data-category="${escapeHTML(name)}" aria-pressed="false">${escapeHTML(name)} <span>${count}</span></button>`).join("");
+  $("#category-list").innerHTML = links;
+  $("#category-chips").innerHTML = chips;
+  $("#category-count").textContent = String(categories.length);
+}
+
+function populateFacets() {
+  populateSelect($("#brand-filter"), state.brands, "brands");
+  populateSelect($("#colour-filter"), state.colours, "colours");
+  populateSelect($("#size-filter"), state.sizes, "sizes");
+  const budget = $("#budget-filter");
+  budget.min = String(state.minPrice);
+  budget.max = String(state.maxPrice);
+  budget.value = String(state.maxPrice);
+  state.filters.maxPrice = state.maxPrice;
+  $("#budget-value").value = money(state.maxPrice);
+  $("#budget-value").textContent = money(state.maxPrice);
+}
+
+function getMatchingVariants(style) {
+  return style.variants.filter((product) => {
+    if (state.filters.size && product.size !== state.filters.size) return false;
+    if (Number(product.price) > state.filters.maxPrice) return false;
+    return true;
+  });
+}
+
+function getVisibleStyles() {
+  const query = comparable(state.filters.query);
+  const styles = state.styles.filter((style) => {
+    if (state.filters.category && comparable(style.category) !== comparable(state.filters.category)) return false;
+    if (state.filters.brand && comparable(style.brand) !== comparable(state.filters.brand)) return false;
+    if (state.filters.colour && comparable(style.colour) !== comparable(state.filters.colour)) return false;
+    if (!getMatchingVariants(style).length) return false;
+    if (!query) return true;
+    const searchable = comparable([style.title, style.brand, style.category, style.colour, style.description].join(" "));
+    return searchable.includes(query);
+  });
+  if (state.filters.sort === "price-low") styles.sort((a, b) => a.price - b.price || a.title.localeCompare(b.title));
+  if (state.filters.sort === "price-high") styles.sort((a, b) => b.price - a.price || a.title.localeCompare(b.title));
+  if (state.filters.sort === "name") styles.sort((a, b) => a.title.localeCompare(b.title) || a.brand.localeCompare(b.brand));
+  return styles;
+}
+
+function productCard(style) {
+  const variants = getMatchingVariants(style);
+  const product = variants[0] || style.variants[0];
+  const title = escapeHTML(style.title);
+  const brand = escapeHTML(style.brand);
+  const category = escapeHTML(style.category);
+  const description = escapeHTML(style.description);
+  const productId = escapeHTML(product.product_id);
+  const sizeText = variants.length === 1
+    ? (variants[0].size ? `Size ${escapeHTML(variants[0].size)}` : "Size not listed")
+    : `${variants.length} sizes`;
+  return `<article class="product-card" data-style-id="${escapeHTML(style.id)}">
+    <div class="product-art" style="--art-bg:${artBackground(style.colour)}" data-product-id="${productId}">${productIllustration(style.category, style.colour)}</div>
+    <div class="product-card-info">
+      <div class="product-meta"><span>${brand}</span><span>${category}</span></div>
+      <h3><button type="button" data-action="details" data-style-id="${escapeHTML(style.id)}">${title}</button></h3>
+      <p class="product-card-description">${description}</p>
+      <div class="product-options"><span class="colour-dot" style="--swatch:${COLOR_SWATCHES[String(style.colour).toLowerCase()] || "#777"}" aria-hidden="true"></span><span>${escapeHTML(style.colour)}</span><span aria-hidden="true">·</span><span>${sizeText}</span></div>
+      <div class="product-card-footer"><strong>${money(style.price)}</strong><button class="add-button" type="button" data-action="quick-add" data-style-id="${escapeHTML(style.id)}" data-product-id="${productId}">${variants.length > 1 ? "Choose size" : "Add to bag"}</button></div>
+    </div>
+  </article>`;
+}
+
+function renderShop() {
+  const visible = getVisibleStyles();
+  const shown = visible.slice(0, state.visibleCount);
+  const listingCount = visible.reduce((sum, style) => sum + getMatchingVariants(style).length, 0);
+  const grid = $("#product-grid");
+  grid.innerHTML = shown.map(productCard).join("");
+  grid.setAttribute("aria-busy", "false");
+  $("#results-count").textContent = `${shown.length} of ${visible.length} styles · ${listingCount.toLocaleString("en-IN")} matching listings`;
+  $("#empty-results").hidden = visible.length > 0;
+  $("#load-more").hidden = shown.length >= visible.length || visible.length === 0;
+  $("#load-more").textContent = `Show ${Math.min(PAGE_SIZE, visible.length - shown.length)} more styles`;
+  const allStyleCount = state.styles.length;
+  const listingTotal = state.products.length;
+  $("#style-count").textContent = allStyleCount.toLocaleString("en-IN");
+  $("#listing-count").textContent = listingTotal.toLocaleString("en-IN");
+  $$("[data-category]").forEach((button) => {
+    const active = comparable(button.dataset.category) === comparable(state.filters.category);
+    if (button.tagName === "BUTTON") {
+      button.classList.toggle("is-active", active);
+      button.setAttribute("aria-pressed", String(active));
+    }
+  });
+}
+
+function clearFilters() {
+  state.filters = { ...state.filters, category: "", brand: "", colour: "", size: "", query: "", maxPrice: state.maxPrice, sort: "catalogue" };
+  state.visibleCount = PAGE_SIZE;
+  $("#shop-search").value = "";
+  $("#brand-filter").value = "";
+  $("#colour-filter").value = "";
+  $("#size-filter").value = "";
+  $("#sort-filter").value = "catalogue";
+  $("#budget-filter").value = String(state.maxPrice);
+  $("#budget-value").value = money(state.maxPrice);
+  $("#budget-value").textContent = money(state.maxPrice);
+  renderShop();
+}
+
+function sizeOptions(style, selectedId) {
+  return style.variants.map((variant) => {
+    const size = variant.size ? `Size ${escapeHTML(variant.size)}` : "Size not listed";
+    const label = style.variants.filter((other) => other.size === variant.size).length > 1
+      ? `${size} · ${escapeHTML(variant.product_id)}`
+      : size;
+    return `<option value="${escapeHTML(variant.product_id)}" ${variant.product_id === selectedId ? "selected" : ""}>${label}</option>`;
+  }).join("");
+}
+
+function openDetails(styleId, preferredProductId = "") {
+  const style = state.stylesById.get(styleId);
+  if (!style) return;
+  state.activeStyleId = styleId;
+  const variant = style.variants.find((item) => item.product_id === preferredProductId)
+    || getMatchingVariants(style)[0] || style.variants[0];
+  const dialog = $("#detail-dialog");
+  dialog.innerHTML = `<div class="dialog-head"><div><p class="section-eyebrow">${escapeHTML(style.brand)} · ${escapeHTML(style.category)}</p><h2 id="detail-title">${escapeHTML(style.title)}</h2></div><button class="icon-button" type="button" data-close-dialog aria-label="Close product details"><svg aria-hidden="true" viewBox="0 0 24 24" fill="none"><path d="m6 6 12 12M18 6 6 18" stroke="currentColor" stroke-width="1.7" stroke-linecap="round"/></svg></button></div>
+  <div class="detail-content"><div class="detail-art" style="--art-bg:${artBackground(style.colour)}">${productIllustration(style.category, style.colour)}</div><div class="detail-info"><p class="detail-brand">${escapeHTML(style.brand)} · ${escapeHTML(style.category)}</p><strong class="detail-price">${money(style.price)}</strong><p class="detail-description">${escapeHTML(style.description)}</p><dl class="detail-attributes"><dt>Colour</dt><dd>${escapeHTML(style.colour)}</dd><dt>Available listings</dt><dd>${style.variants.length}</dd><dt>Product ID</dt><dd id="detail-product-id">${escapeHTML(variant.product_id)}</dd></dl><label class="detail-size-label" for="detail-size">Choose a size</label><select class="detail-size-select" id="detail-size">${sizeOptions(style, variant.product_id)}</select><button class="button button-dark detail-add" type="button" data-action="detail-add">Add selected size to bag</button><p class="detail-note">Size choices and product ID come from the supplied catalogue.</p></div></div>`;
+  dialog.showModal();
+}
+
+function toast(message) {
+  const item = $("#toast");
+  item.textContent = message;
+  item.classList.add("is-visible");
+  window.clearTimeout(state.toastTimer);
+  state.toastTimer = window.setTimeout(() => item.classList.remove("is-visible"), 2300);
+}
+
+function loadCart() {
+  try {
+    const parsed = JSON.parse(localStorage.getItem("ahead-market-demo-bag") || "[]");
+    return Array.isArray(parsed) ? parsed.filter((item) => item && typeof item.id === "string" && Number.isInteger(item.quantity) && item.quantity > 0) : [];
+  } catch (_error) {
+    return [];
   }
-  runButton.disabled = false;
-  if (state.isStreaming && !state.paused) {
-    runButtonLabel.textContent = "Pause stream";
-    icon.innerHTML = `<svg viewBox="0 0 16 16" fill="currentColor" aria-hidden="true"><rect x="3" y="3" width="3.5" height="10" rx="1"/><rect x="9.5" y="3" width="3.5" height="10" rx="1"/></svg>`;
-    runButton.classList.add("is-paused");
-  } else if (state.paused) {
-    runButtonLabel.textContent = "Continue stream";
-    icon.innerHTML = `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.5 6 4.5-6 4.5v-9Z" fill="currentColor"/></svg>`;
-    runButton.classList.add("is-paused");
+}
+
+function saveCart() {
+  try { localStorage.setItem("ahead-market-demo-bag", JSON.stringify(state.cart)); } catch (_error) { /* The bag still works for this page session. */ }
+}
+
+function addToBag(productId) {
+  const product = state.productById.get(productId);
+  if (!product) return;
+  const existing = state.cart.find((item) => item.id === productId);
+  if (existing) existing.quantity += 1;
+  else state.cart.push({ id: productId, quantity: 1 });
+  saveCart();
+  renderBag();
+  toast(`${product.title} added to your demo bag`);
+}
+
+function renderBag() {
+  const count = state.cart.reduce((sum, item) => sum + item.quantity, 0);
+  $("#bag-count").textContent = String(count);
+  const validItems = state.cart.map((item) => ({ ...item, product: state.productById.get(item.id) })).filter((item) => item.product);
+  if (validItems.length !== state.cart.length) {
+    state.cart = validItems.map(({ id, quantity }) => ({ id, quantity }));
+    saveCart();
+  }
+  const total = validItems.reduce((sum, item) => sum + Number(item.product.price) * item.quantity, 0);
+  $("#bag-items").innerHTML = validItems.map(({ product, quantity }) => `<article class="bag-item" data-cart-id="${escapeHTML(product.product_id)}"><div class="bag-item-art" style="--art-bg:${artBackground(product.colour)}">${productIllustration(product.category, product.colour)}</div><div class="bag-item-info"><p>${escapeHTML(product.brand)} · ${escapeHTML(product.category)}</p><h3>${escapeHTML(product.title)}</h3><span>${product.size ? `Size ${escapeHTML(product.size)}` : "Size not listed"} · ${escapeHTML(product.product_id)}</span><div class="bag-item-controls"><button class="quantity-button" type="button" data-action="quantity-down" data-product-id="${escapeHTML(product.product_id)}" aria-label="Decrease quantity of ${escapeHTML(product.title)}">−</button><span class="quantity-number">${quantity}</span><button class="quantity-button" type="button" data-action="quantity-up" data-product-id="${escapeHTML(product.product_id)}" aria-label="Increase quantity of ${escapeHTML(product.title)}">+</button><button class="remove-item" type="button" data-action="remove" data-product-id="${escapeHTML(product.product_id)}">Remove</button></div></div><strong class="bag-item-price">${money(Number(product.price) * quantity)}</strong></article>`).join("");
+  $("#bag-empty").hidden = validItems.length > 0;
+  $("#bag-summary").hidden = validItems.length === 0;
+  $("#bag-total").textContent = money(total);
+  if (!validItems.length) $("#checkout-notice").hidden = true;
+}
+
+function handleCartAction(action, productId) {
+  const item = state.cart.find((entry) => entry.id === productId);
+  if (!item) return;
+  if (action === "quantity-up") item.quantity += 1;
+  if (action === "quantity-down") item.quantity = Math.max(1, item.quantity - 1);
+  if (action === "remove") state.cart = state.cart.filter((entry) => entry.id !== productId);
+  saveCart();
+  renderBag();
+}
+
+async function postJSON(path, payload = {}) {
+  let response;
+  try {
+    response = await fetch(path, {
+      method: "POST", headers: { "Content-Type": "application/json" }, body: JSON.stringify(payload),
+    });
+  } catch (_error) {
+    throw new Error("The local demo server is not responding. Start it with start-demo.bat, then reload this page.");
+  }
+  const result = await response.json().catch(() => ({}));
+  if (!response.ok) throw new Error(result.error || "The agent could not complete that request. Try again.");
+  return result;
+}
+
+function renderStream() {
+  const tape = $("#stream-tape");
+  if (!state.agent.index) {
+    tape.innerHTML = `<span class="stream-placeholder">The request will appear here as it arrives.</span>`;
   } else {
-    runButtonLabel.textContent = state.finished
-      ? "Run another request"
-      : requestInput.value.trim() === SAMPLE_REQUEST ? "Run sample request" : "Start live request";
-    icon.innerHTML = `<svg viewBox="0 0 16 16" fill="none" aria-hidden="true"><path d="m6 3.5 6 4.5-6 4.5v-9Z" fill="currentColor"/></svg>`;
-    runButton.classList.remove("is-paused");
+    tape.innerHTML = state.agent.tokens.slice(0, state.agent.index).map((word, index) => `<span class="word-token ${index === state.agent.index - 1 && !state.agent.finished ? "is-current" : ""}">${escapeHTML(word)}</span>${index === state.agent.index - 1 ? "" : " "}`).join("").trim();
   }
+  $("#stream-count").textContent = `${state.agent.index} ${state.agent.index === 1 ? "word" : "words"}`;
+  const progress = state.agent.tokens.length ? state.agent.index / state.agent.tokens.length : 0;
+  $("#agent-progress-bar").style.transform = `scaleX(${progress})`;
 }
 
-function resetDemo(keepInput = true) {
-  state.generation += 1;
-  state.sessionId = null;
-  state.tokens = [];
-  state.index = 0;
-  state.filters = {};
-  state.previousFilters = {};
-  state.earlyProductId = null;
-  state.earlyCommitWord = null;
-  state.isStreaming = false;
-  state.isStarting = false;
-  state.paused = false;
-  state.finished = false;
-  if (!keepInput) requestInput.value = SAMPLE_REQUEST;
-  renderTape();
-  renderFilters({}, 0);
-  renderProduct({ product: null }, {});
-  streamLabel.textContent = "Ready to listen";
-  streamLive.classList.remove("is-active", "is-done");
-  setMessage("Ready. Start the stream to watch the request arrive.");
-  updateRunButton();
-  requestInput.disabled = false;
-  sampleButton.disabled = false;
-  updateCounters();
+function displayFilter(field, value) {
+  if (value === undefined || value === null || value === "") return "Not heard yet";
+  if (field === "max_price") return `Up to ${money(value)}`;
+  if (field === "category") return String(value).replace(/\b\w/g, (letter) => letter.toUpperCase());
+  return String(value);
 }
 
-function delay(milliseconds) {
-  return new Promise((resolve) => window.setTimeout(resolve, milliseconds));
+function renderAgentFilters(filters = {}) {
+  let count = 0;
+  FILTER_LABELS.forEach(([field]) => {
+    const row = $(`#reading-list [data-field="${field}"]`);
+    const detail = $("dd", row);
+    const value = filters[field];
+    const filled = value !== undefined && value !== null && value !== "";
+    if (filled) count += 1;
+    detail.textContent = displayFilter(field, value);
+    detail.classList.toggle("is-empty", !filled);
+  });
+  $("#reading-count").textContent = `${count} of 5`;
 }
 
-async function startStream() {
-  const words = tokenize(requestInput.value);
-  if (!words.length) {
-    setMessage("Add a shopping request above, or choose the example, then start again.", true);
-    requestInput.focus();
+function explainMatch(product, filters) {
+  const matched = [];
+  const notMatched = [];
+  const details = [
+    ["category", "category"], ["colour", "colour"], ["size", "size"], ["brand", "brand"], ["max_price", "budget"],
+  ].filter(([field]) => filters[field] !== undefined && filters[field] !== null && filters[field] !== "");
+  details.forEach(([field, label]) => {
+    const fits = field === "max_price"
+      ? Number(product.price) <= Number(filters.max_price)
+      : comparable(product[field]) === comparable(filters[field]);
+    const shown = field === "max_price" ? `within ${money(filters.max_price)}` : field === "size" ? `size ${filters[field]}` : String(filters[field]);
+    (fits ? matched : notMatched).push(shown);
+  });
+  if (!details.length) return "The agent selected this catalogue item after reading the request.";
+  if (notMatched.length) return `Fits ${matched.length} of ${details.length} stated details: ${matched.join(", ") || "none yet"}. Still to check: ${notMatched.join(", ")}.`;
+  return `Fits all ${details.length} details heard so far: ${matched.join(", ")}.`;
+}
+
+function renderAgentMatch(data) {
+  const product = data.product;
+  const container = $("#agent-match");
+  $("#ask").classList.toggle("has-recommendation", Boolean(product));
+  if (!product) {
+    container.innerHTML = `<div class="match-empty"><span class="match-rule" aria-hidden="true"></span><div><p class="match-title">${data.finished ? "No catalogue match" : "A match, when the details fit"}</p><p>${data.finished ? "No product matched all the details in this request." : "The agent will show its product and explain the fit here."}</p></div></div>`;
     return;
   }
-  state.isStarting = true;
-  requestInput.disabled = true;
-  sampleButton.disabled = true;
-  updateRunButton();
-  setMessage("Opening a local agent session…");
+  const status = data.finished ? "Final catalogue pick" : `Early pick · word ${data.events?.find((event) => event.product_id === data.commit_id)?.word ?? data.word_count}`;
+  const productId = escapeHTML(product.product_id);
+  const productData = state.productById.get(product.product_id) || product;
+  container.innerHTML = `<article class="agent-product" style="--art-bg:${artBackground(product.colour)}"><div class="agent-product-art">${productIllustration(product.category, product.colour)}</div><div class="agent-product-body"><div class="agent-product-top"><span>${escapeHTML(status)}</span><span>${productId}</span></div><h3>${escapeHTML(product.title)}</h3><p class="agent-product-copy">${escapeHTML(explainMatch(product, data.filters || {}))}</p><div class="agent-product-bottom"><strong>${money(product.price)}</strong><span>${product.size ? `Size ${escapeHTML(product.size)}` : escapeHTML(product.category)}</span></div><button class="agent-add" type="button" data-action="agent-add" data-product-id="${productId}">Add this match to my bag</button></div></article>`;
+  container.dataset.recommendedId = productData.product_id;
+}
+
+function renderAgentSnapshot(data) {
+  if (data.filters) {
+    state.agent.filters = data.filters;
+    renderAgentFilters(data.filters);
+  }
+  if (data.commit_id && !state.agent.earlyId) {
+    state.agent.earlyId = data.commit_id;
+    state.agent.earlyWord = data.events?.find((event) => event.product_id === data.commit_id)?.word ?? data.word_count;
+  }
+  renderAgentMatch(data);
+}
+
+function resetAgent(keepInput = true) {
+  state.agent = { running: false, sessionId: null, tokens: [], index: 0, filters: {}, earlyId: null, earlyWord: null, finished: false };
+  const formButton = $("#run-agent");
+  formButton.disabled = false;
+  $("#run-label").textContent = "Find my match";
+  $("#request-input").disabled = false;
+  $("#load-sample").disabled = false;
+  $("#stream-status").textContent = keepInput ? "Ready when you are" : "Example request loaded";
+  $("#agent-feedback").textContent = "No API key or hosted model is needed to try the supplied agent.";
+  $("#agent-feedback").classList.remove("is-error");
+  renderStream();
+  renderAgentFilters({});
+  renderAgentMatch({ product: null, finished: false });
+}
+
+function delay(milliseconds) { return new Promise((resolve) => window.setTimeout(resolve, milliseconds)); }
+
+async function runAgent(event) {
+  event.preventDefault();
+  if (state.agent.running) return;
+  const request = $("#request-input").value.trim();
+  const words = request.split(/\s+/).filter(Boolean);
+  const feedback = $("#agent-feedback");
+  if (!words.length) {
+    feedback.textContent = "Add a few words about the item you want, then find a match.";
+    feedback.classList.add("is-error");
+    $("#request-input").focus();
+    return;
+  }
+  resetAgent(true);
+  state.agent.running = true;
+  state.agent.tokens = words;
+  $("#run-agent").disabled = true;
+  $("#run-label").textContent = "Listening…";
+  $("#request-input").disabled = true;
+  $("#load-sample").disabled = true;
+  $("#stream-status").textContent = "Listening to the request";
+  feedback.textContent = "The local agent is receiving one word at a time.";
   try {
     const initial = await postJSON("/api/start");
-    state.sessionId = initial.session_id;
-    state.tokens = words;
-    state.index = 0;
-    state.finished = false;
-    state.paused = false;
-    state.earlyProductId = null;
-    renderSnapshot(initial);
-    state.isStarting = false;
-    state.isStreaming = true;
-    streamLabel.textContent = "Listening to the request";
-    streamLive.classList.add("is-active");
-    streamLive.classList.remove("is-done");
-    setMessage("The agent is receiving one word at a time.");
-    updateRunButton();
-    await streamWords(state.generation);
+    state.agent.sessionId = initial.session_id;
+    renderAgentSnapshot(initial);
+    for (const word of words) {
+      const result = await postJSON("/api/observe", { session_id: state.agent.sessionId, word });
+      state.agent.index += 1;
+      renderStream();
+      renderAgentSnapshot(result);
+      await delay(65);
+    }
+    const result = await postJSON("/api/finish", { session_id: state.agent.sessionId });
+    state.agent.running = false;
+    state.agent.finished = true;
+    renderStream();
+    renderAgentSnapshot(result);
+    $("#run-agent").disabled = false;
+    $("#run-label").textContent = "Run this request again";
+    $("#request-input").disabled = false;
+    $("#load-sample").disabled = false;
+    $("#stream-status").textContent = "Request complete";
+    feedback.textContent = result.product_id ? `The final recommendation is catalogue product ${result.product_id}.` : "The request ended without a matching catalogue product.";
   } catch (error) {
-    state.isStarting = false;
-    state.isStreaming = false;
-    streamLive.classList.remove("is-active");
-    requestInput.disabled = false;
-    sampleButton.disabled = false;
-    updateRunButton();
-    setMessage(error.message, true);
+    state.agent.running = false;
+    $("#run-agent").disabled = false;
+    $("#run-label").textContent = "Try the request again";
+    $("#request-input").disabled = false;
+    $("#load-sample").disabled = false;
+    $("#stream-status").textContent = "Could not finish this request";
+    feedback.textContent = error.message;
+    feedback.classList.add("is-error");
   }
 }
 
-async function streamWords(generation) {
-  while (state.index < state.tokens.length && generation === state.generation) {
-    if (state.paused) {
-      state.isStreaming = false;
-      streamLabel.textContent = "Stream paused";
-      streamLive.classList.remove("is-active");
-      setMessage(`${state.index} words heard. Continue when you are ready.`);
-      updateRunButton();
-      return;
-    }
-    const word = state.tokens[state.index];
-    try {
-      const data = await postJSON("/api/observe", { session_id: state.sessionId, word });
-      if (generation !== state.generation) return;
-      state.index += 1;
-      renderTape();
-      renderSnapshot(data);
-      if (data.commit_id && data.commit_id === data.product_id && data.events?.length) {
-        const latestEvent = data.events[data.events.length - 1];
-        if (latestEvent.word === state.index && state.earlyProductId === data.commit_id) {
-          streamLabel.textContent = "A product is ready";
-          setMessage(`Early commit at word ${latestEvent.word}. The request is still arriving.`);
-        }
-      }
-      await delay(Number(speedSelect.value) || 210);
-    } catch (error) {
-      if (generation !== state.generation) return;
-      state.isStreaming = false;
-      streamLive.classList.remove("is-active");
-      requestInput.disabled = false;
-      sampleButton.disabled = false;
-      updateRunButton();
-      setMessage(error.message, true);
-      return;
-    }
-  }
+function setCategory(category) {
+  state.filters.category = category;
+  state.visibleCount = PAGE_SIZE;
+  renderShop();
+}
 
-  if (generation !== state.generation) return;
-  if (state.paused) {
-    state.isStreaming = false;
-    streamLabel.textContent = "Stream paused";
-    streamLive.classList.remove("is-active");
-    setMessage(`${state.index} words heard. Continue when you are ready.`);
-    updateRunButton();
+function openDialog(dialog) { if (!dialog.open) dialog.showModal(); }
+
+function handleDocumentClick(event) {
+  const control = event.target.closest("[data-action], [data-close-dialog], [data-category]");
+  if (!control) return;
+  if (control.hasAttribute("data-close-dialog")) {
+    control.closest("dialog")?.close();
     return;
   }
+  if (control.hasAttribute("data-category")) {
+    setCategory(control.dataset.category || "");
+    return;
+  }
+  const { action, styleId, productId } = control.dataset;
+  if (action === "details") openDetails(styleId);
+  if (action === "quick-add") {
+    const style = state.stylesById.get(styleId);
+    const available = style ? getMatchingVariants(style) : [];
+    if (available.length === 1) addToBag(available[0].product_id);
+    else openDetails(styleId, available[0]?.product_id || productId || "");
+  }
+  if (action === "detail-add") {
+    const selected = $("#detail-size")?.value;
+    if (selected) {
+      addToBag(selected);
+      $("#detail-dialog").close();
+    }
+  }
+  if (action === "agent-add") addToBag(productId);
+  if (["quantity-up", "quantity-down", "remove"].includes(action)) handleCartAction(action, productId);
+}
 
+function bindEvents() {
+  $("#request-form").addEventListener("submit", runAgent);
+  $("#load-sample").addEventListener("click", () => {
+    $("#request-input").value = SAMPLE_REQUEST;
+    resetAgent(false);
+    $("#request-input").focus();
+  });
+  $("#request-input").addEventListener("input", () => {
+    if (state.agent.finished) resetAgent(true);
+  });
+  $("#shop-search").addEventListener("input", (event) => {
+    state.filters.query = event.target.value;
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
+  });
+  $("#brand-filter").addEventListener("change", (event) => { state.filters.brand = event.target.value; state.visibleCount = PAGE_SIZE; renderShop(); });
+  $("#colour-filter").addEventListener("change", (event) => { state.filters.colour = event.target.value; state.visibleCount = PAGE_SIZE; renderShop(); });
+  $("#size-filter").addEventListener("change", (event) => { state.filters.size = event.target.value; state.visibleCount = PAGE_SIZE; renderShop(); });
+  $("#sort-filter").addEventListener("change", (event) => { state.filters.sort = event.target.value; renderShop(); });
+  $("#budget-filter").addEventListener("input", (event) => {
+    state.filters.maxPrice = Number(event.target.value);
+    $("#budget-value").value = money(state.filters.maxPrice);
+    $("#budget-value").textContent = money(state.filters.maxPrice);
+    state.visibleCount = PAGE_SIZE;
+    renderShop();
+  });
+  $("#clear-filters").addEventListener("click", clearFilters);
+  $("#empty-clear").addEventListener("click", clearFilters);
+  $("#load-more").addEventListener("click", () => { state.visibleCount += PAGE_SIZE; renderShop(); });
+  $("#open-bag").addEventListener("click", () => openDialog($("#bag-dialog")));
+  $("#checkout-demo").addEventListener("click", () => { $("#checkout-notice").hidden = false; });
+  document.addEventListener("click", handleDocumentClick);
+  [$("#bag-dialog"), $("#detail-dialog")].forEach((dialog) => {
+    dialog.addEventListener("click", (event) => { if (event.target === dialog) dialog.close(); });
+  });
+}
+
+async function init() {
+  bindEvents();
+  state.cart = loadCart();
   try {
-    const result = await postJSON("/api/finish", { session_id: state.sessionId });
-    if (generation !== state.generation) return;
-    state.isStreaming = false;
-    state.finished = true;
-    streamLabel.textContent = "Request complete";
-    streamLive.classList.remove("is-active");
-    streamLive.classList.add("is-done");
-    renderTape();
-    renderSnapshot(result);
-    requestInput.disabled = false;
-    sampleButton.disabled = false;
-    updateRunButton();
-    const chosenId = result.product_id;
-    setMessage(chosenId ? `Done. The final recommendation is ${chosenId}.` : "Done. No catalogue product matched this request.");
+    const response = await fetch("/api/catalogue", { cache: "no-store" });
+    const data = await response.json();
+    if (!response.ok || !Array.isArray(data.products)) throw new Error("The catalogue could not be loaded.");
+    state.products = data.products.map((product) => ({ ...product, price: Number(product.price) }));
+    state.productById = new Map(state.products.map((product) => [product.product_id, product]));
+    state.styles = groupStyles(state.products);
+    state.stylesById = new Map(state.styles.map((style) => [style.id, style]));
+    state.categories = data.categories || [];
+    state.brands = data.brands || [];
+    state.colours = data.colours || [];
+    state.sizes = data.sizes || [];
+    state.minPrice = Number(data.price_min) || 0;
+    state.maxPrice = Number(data.price_max) || 0;
+    renderCategories();
+    populateFacets();
+    renderShop();
+    renderBag();
   } catch (error) {
-    if (generation !== state.generation) return;
-    state.isStreaming = false;
-    streamLive.classList.remove("is-active");
-    requestInput.disabled = false;
-    sampleButton.disabled = false;
-    updateRunButton();
-    setMessage(error.message, true);
+    $("#product-grid").setAttribute("aria-busy", "false");
+    $("#results-count").textContent = `${error.message} Start the demo with start-demo.bat and reload the page.`;
+    $("#category-list").innerHTML = "";
+    $("#category-chips").innerHTML = "";
   }
 }
 
-runButton.addEventListener("click", () => {
-  if (state.isStarting) return;
-  if (state.isStreaming && !state.paused) {
-    state.paused = true;
-    runButtonLabel.textContent = "Pausing";
-    return;
-  }
-  if (state.paused && state.sessionId) {
-    state.paused = false;
-    state.isStreaming = true;
-    updateRunButton();
-    streamLabel.textContent = "Listening to the request";
-    streamLive.classList.add("is-active");
-    streamWords(state.generation);
-    return;
-  }
-  state.generation += 1;
-  resetDemo(true);
-  startStream();
-});
-
-resetButton.addEventListener("click", () => resetDemo(true));
-sampleButton.addEventListener("click", () => {
-  if (state.isStreaming || state.isStarting) return;
-  requestInput.value = SAMPLE_REQUEST;
-  resetDemo(true);
-  setMessage("Example loaded. Start the stream to watch this request arrive.");
-});
-
-requestInput.addEventListener("input", () => {
-  if (state.isStreaming || state.isStarting) return;
-  if (state.tokens.length || state.finished) {
-    resetDemo(true);
-    return;
-  }
-  updateCounters();
-  updateRunButton();
-});
-
-resetDemo(true);
-
+init();

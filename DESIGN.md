@@ -1,42 +1,49 @@
-# Ahead interface direction
+# Ahead Market design system
 
-## Product goal
+## Direction
 
-Let a benchmark reviewer understand the shopping agent by watching one request travel through three observable stages: words arrive, shopping details become explicit, and a catalogue product is selected.
+Ahead Market is a demo shop for the AgentX anticipatory commerce agent. The screen should feel like a considered Indian apparel and accessories shop: calm enough to browse, with one clear focal moment where an unfinished request becomes a catalogue product.
 
-## Design direction
+| Decision | Direction |
+| --- | --- |
+| Character | Precise, warm, quietly capable |
+| World | Cotton paper, deep green ink, vermilion annotations |
+| Rich moment | The live request and its exact catalogue match |
+| Signature | The current word receives a vermilion underline as it becomes part of the request |
+| Reference | [Runway Lookbook](https://motionsites.ai/?prompt=vell-lookbook), adapted for real catalogue browsing |
 
-- Character: precise, tactile, quietly curious.
-- Visual reference: the single-frame live signal composition in [Agent Wave](https://motionsites.ai/?prompt=agent-wave), adapted to the actual request → constraints → product flow.
-- Canvas: warm paper for the reading surface; deep blue-green for the live transcript and benchmark evidence; vermilion marks action and product fit.
-- Typography: Georgia for editorial/product titles; system sans for controls and reading; monospace only for stage numbers and IDs.
-- The live transcript is the visual anchor. The product result appears once, beside the details that justify it.
-- Product drawings are intentionally category illustrations because the source catalogue has no photography.
-- Benchmark figures state the public development results and keep hidden-set performance separate.
+## Tokens
 
-## Interface rules
+| Token | Value | Use |
+| --- | --- | --- |
+| `--page` | `#f4f2eb` | Outer page |
+| `--surface` | `#fbfaf6` | Header and dialogs |
+| `--raised` | `#ffffff` | Product cards and fields |
+| `--ink` | `#20312c` | Main text |
+| `--muted` | `#65736d` | Supporting text |
+| `--soft` | `#8a948e` | Low emphasis text |
+| `--line` | `#d8ddd6` | Borders and dividers |
+| `--forest` | `#18382f` | Agent panel, primary navigation actions |
+| `--accent` | `#a23f31` | Agent action and request signal |
+| `--radius-sm` | `8px` | Controls |
+| `--radius-md` | `12px` | Product cards |
+| `--radius-lg` | `16px` | Feature panel |
+| `--serif` | Georgia / Times | Editorial headings and product names |
+| `--sans` | Segoe UI / Aptos / system | Reading text and controls |
 
-- Preserve the sequence: request, five identified fields, product match.
-- Keep the example editable and support arbitrary user-written requests.
-- Show identified fields as a count, never a probability or confidence claim.
-- Explain the recommendation from attributes checked against the selected product record.
-- Keep scoring facts and the baseline visible with a short explanation of the scoring mix.
-- Do not add decorative cards, fake activity, fabricated testimonials, or a repeated static product example.
-- Use a 4 px spacing rhythm, restrained borders, 8 px control corners, and a 14 px workbench corner.
-- Controls stay at least 44 px tall, focus is visible, mobile uses the same reading order, and motion respects reduced-motion preferences.
-- The site runs locally with Python's standard library; the browser interface uses plain HTML, CSS, and JavaScript.
+The page uses the catalogue's actual colours for low-saturation product art. Illustrations stand in for missing catalogue photography; they do not imply a real photograph or product texture.
 
-## Verified public development results
+## Interaction rules
 
-| Measure | Result |
-|---|---:|
-| Requests | 300 |
-| Final accuracy | 100.0% (300 / 300) |
-| AgentX evaluator score | 42.2 / 100 |
-| Supplied baseline score | 20.0 / 100 |
-| Wrong product commits | 0 |
-| Catalogue searches per request | 1.00 |
-| Mean earliness | 0.53 words (3.7% of request; dev-set oracle 16.3%) |
-| Local parser latency | 0.54 ms/word mean; 0.91 ms p95 |
+- The request panel uses the same `/api/start`, `/api/observe`, and `/api/finish` routes as the benchmark demo.
+- Product browsing is grouped into styles; each size option maps back to an exact source listing and ID.
+- Search and filters are local to the loaded catalogue. No browsing request is sent to a third party.
+- The demo bag stores only product IDs and quantities in browser local storage.
+- Checkout displays a notice. It collects no payment data and creates no order.
+- Dialogs use native `<dialog>` behavior, including Escape, backdrop close and focus restoration.
+- Keep visible focus, minimum 44 px primary touch controls, calm hover feedback and reduced-motion support.
+- Keep section labels in sentence case, use one accent, avoid fake reviews, discounts, stock, delivery claims and unsupported photos.
 
-The evaluator assigns 40% to the correct final product and up to 60% to a correct early commitment. Wrong commitments and extra searches reduce the score. Claude is disabled for the recorded run. These results are from the public development set; hidden-set results are separate.
+## Catalogue and benchmark facts
+
+The catalogue contains 1,074 size-level listings, grouped into 416 styles across 16 categories and 18 brands. Public development results are 300/300 final matches, a 42.2 AgentX score, zero wrong commits and 1.00 searches per request. The hidden evaluation set is separate.

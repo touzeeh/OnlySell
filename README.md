@@ -8,7 +8,9 @@ On Windows, double-click `start-demo.bat`. It starts the local website, opens it
 
 On macOS or Linux, run `python3 start_demo.py` from this folder. To start the server without automatically opening a browser, use `python app.py` and visit [http://127.0.0.1:8000](http://127.0.0.1:8000).
 
-Select **Run sample request** to watch the example arrive, see the inferred details change, and inspect the product match. The site uses the same Python agent and catalogue as the evaluator.
+Ahead Market opens as a complete local storefront. Browse 416 styles from the supplied catalogue, filter by category, brand, colour, size or budget, and add items to the demo bag. In the **Ask Ahead** panel, edit the example request or write your own. The request arrives word by word, the local agent shows the details it identifies, and its exact catalogue match appears with a short explanation.
+
+The catalogue contains 1,074 size-level listings across 16 categories and 18 brands. Product drawings are category illustrations because the supplied data contains no product photos. The bag is for demonstration only: checkout collects no payment details and places no order.
 
 ## Run it
 

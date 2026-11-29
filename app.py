@@ -10,13 +10,15 @@ from pathlib import Path
 from urllib.parse import urlsplit
 
 from my_agent import Agent
-from search import search as catalogue_search
+from search import load_catalogue, search as catalogue_search
 
 
 ROOT = Path(__file__).resolve().parent
 SITE = ROOT / "site"
 SESSIONS: dict[str, "DemoSession"] = {}
 SESSIONS_LOCK = threading.RLock()
+CATALOGUE_LOCK = threading.Lock()
+CATALOGUE_PAYLOAD: dict | None = None
 
 
 class DemoTools:
@@ -117,11 +119,46 @@ class DemoHandler(SimpleHTTPRequestHandler):
         self.end_headers()
         self.wfile.write(body)
 
+    def _catalogue(self) -> dict:
+        global CATALOGUE_PAYLOAD
+        if CATALOGUE_PAYLOAD is None:
+            with CATALOGUE_LOCK:
+                if CATALOGUE_PAYLOAD is None:
+                    products = load_catalogue()
+                    categories: dict[str, int] = {}
+                    brands: set[str] = set()
+                    colours: set[str] = set()
+                    sizes: set[str] = set()
+                    for product in products:
+                        categories[product["category"]] = categories.get(product["category"], 0) + 1
+                        brands.add(product["brand"])
+                        colours.add(product["colour"])
+                        if product["size"]:
+                            sizes.add(product["size"])
+                    CATALOGUE_PAYLOAD = {
+                        "total_listings": len(products),
+                        "categories": [
+                            {"name": name, "listing_count": count}
+                            for name, count in sorted(categories.items(), key=lambda row: (-row[1], row[0]))
+                        ],
+                        "brands": sorted(brands, key=str.casefold),
+                        "colours": sorted(colours, key=str.casefold),
+                        "sizes": sorted(sizes, key=str.casefold),
+                        "price_min": min((product["price"] for product in products), default=0),
+                        "price_max": max((product["price"] for product in products), default=0),
+                        "products": products,
+                    }
+        return CATALOGUE_PAYLOAD
+
     def do_GET(self):
-        if urlsplit(self.path).path == "/api/health":
+        path = urlsplit(self.path).path
+        if path == "/api/health":
             self._json(200, {"ok": True, "service": "AgentX local demo"})
             return
-        if urlsplit(self.path).path.startswith("/api/"):
+        if path == "/api/catalogue":
+            self._json(200, self._catalogue())
+            return
+        if path.startswith("/api/"):
             self._json(404, {"error": "That demo route was not found."})
             return
         super().do_GET()
